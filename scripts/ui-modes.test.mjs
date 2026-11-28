@@ -40,13 +40,21 @@ try{
  await act(async()=>document.querySelector('[data-message-actions]').click());await choose('Compartilhar lista');await act(async()=>[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Grupo').click());assert.equal(forwarded[0],'forward');assert.equal(forwarded[2],'r');assert.ok(forwarded[3]);
  }finally{await act(async()=>root.unmount());if(originalShare)Object.defineProperty(navigator,'share',originalShare);else delete navigator.share;if(originalCanShare)Object.defineProperty(navigator,'canShare',originalCanShare);else delete navigator.canShare}
  });
- await test('only incoming photo reaction controls move to the lower right; original footer and menu remain',async()=>{
- const source=await readFile('src/features/chat/ChatPanel.tsx','utf8'),css=await readFile('src/styles/chat-media.css','utf8');
- assert.ok(source.includes('const photoReaction=!own&&!m.deleted&&!m.pendingStatus&&!p&&!!m.attachment?.mime.startsWith("image/")'));
- assert.ok(source.includes('{photoReaction&&<div className="photo-reaction-button">{reactionPicker}</div>}'));
- assert.ok(source.includes('<div className="message-footer">'));assert.ok(!source.includes('photo-message-footer'));
- assert.ok(source.includes('{!photoReaction&&reactionPicker}'));assert.ok(css.includes('.message .photo-reaction-side{align-self:stretch;flex-direction:column'));
- assert.ok(css.includes('.message .photo-reaction-button>.icon-button{width:44px;height:44px'));
+ await test('photo actions stay in the lateral toolbar and other message controls stay unchanged',async()=>{
+ const source=await readFile('src/features/chat/ChatPanel.tsx','utf8'),css=await readFile('src/styles/chat-media.css','utf8'),responsive=await readFile('src/styles/responsive.css','utf8');
+ assert.ok(source.includes('const photoMessage=!p&&!m.deleted&&!!m.attachment?.mime.startsWith("image/")'));
+ assert.ok(source.includes('<div className={cn("message-actions",photoMessage&&"photo-side-actions")}>'));
+ assert.ok(source.includes('<div className="message-footer">'));
+ assert.ok(!source.includes('photo-message-footer'));assert.ok(!source.includes('photo-reaction-button'));
+ assert.ok(css.includes('.message.photo-message-row > .photo-side-actions {align-self:flex-end'));
+ assert.ok(!responsive.includes('.message-actions > .icon-button:nth-child(2)'));
+ const out=dir+'/photo-actions-panel.mjs';await build({entryPoints:['src/features/chat/ChatPanel.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
+ const {ChatPanel}=await import(pathToFileURL(out));const root=createRoot(document.getElementById('root'));const noop=()=>{},asyncNoop=async()=>{};const room={id:'r',name:'Group',memberCount:2,color:'blue'};
+ const messages=['text','image','audio','video','file','list'].map((kind,index)=>({id:kind,text:kind,senderId:'peer',senderName:'Peer',createdAt:new Date(2026,10,28,12,index).toISOString(),reactions:[],...(kind==='list'?{checklist:{title:'List',version:1,items:[]}}:kind==='text'?{}:{attachment:{id:kind,name:kind,mime:({image:'image/jpeg',audio:'audio/mpeg',video:'video/mp4',file:'text/plain'})[kind],size:1,url:'data:text/plain,a'}})}));
+ const ref={current:null};const props={room,rooms:[room],events:[],userId:'me',lang:'en',locale:'en-US',t:k=>k,time:()=>'',onBack:noop,onRoomPhoto:noop,showMembers:noop,invite:noop,onCreateEvent:noop,onCreateRoom:noop,showChatSearch:false,setShowChatSearch:noop,chatQuery:'',setChatQuery:noop,chatFilter:{period:'all',range:{from:'',to:''},kind:'all'},setChatFilter:noop,pinnedMessages:[],chatScroll:{historyRef:ref,onScroll:noop,away:false},canLoadOlder:false,onLoadOlder:noop,busy:null,filtering:false,historyLoading:false,loadingMessages:false,filterLoading:false,currentMessages:messages,rawMessages:messages,bottomRef:ref,eventCard:noop,openDetail:noop,messageAction:asyncNoop,jumpToReply:noop,setGalleryId:noop,galleryId:null,deliverPending:noop,pendingReactions:{},react:noop,failed:null,sendMessage:noop,replying:null,editing:null,setReplying:noop,setEditing:noop,selected:'r',text:'',setText:noop,sendAttachment:asyncNoop,sendLocation:asyncNoop,composerRef:{current:null},onSaveList:asyncNoop,onUpdateList:asyncNoop,loadReactionMembers:async()=>[]};
+ try{await act(async()=>root.render(createElement(ChatPanel,props)));for(const m of messages){const row=document.getElementById('message-'+m.id);assert.ok(row);const actions=row.querySelector('.message-actions');assert.equal(actions.parentElement,row);assert.equal(actions.classList.contains('photo-side-actions'),m.id==='image');assert.ok(actions.querySelector('[aria-label=react]'));assert.ok(actions.querySelector('[data-message-actions]'));assert.ok(row.querySelector('.message-footer'));assert.equal(row.querySelector('.message-footer [data-message-actions]'),null);}
+ const textMenu=document.querySelector('#message-text [data-message-actions]');await act(async()=>textMenu.click());assert.ok(document.querySelector('[role=menu] [role=menuitem]'));
+ }finally{await act(async()=>root.unmount())}
  });
  await test('shared chat panel preserves empty state and create-group callback',async()=>{
  const out=dir+'/chat-panel.mjs';await build({entryPoints:['src/features/chat/ChatPanel.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});

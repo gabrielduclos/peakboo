@@ -493,9 +493,6 @@
     height: 23px;
     min-width: 23px;
   }
-  .message-actions > .icon-button:nth-child(2) {
-    display: none;
-  }
   .message.own .message-actions {
     margin-top: 5px;
   }

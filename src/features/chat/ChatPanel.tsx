@@ -163,13 +163,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                     arr[i - 1].senderId === m.senderId &&
                     !arr[i - 1].eventId &&
                     !p;
-                const photoReaction=!own&&!m.deleted&&!m.pendingStatus&&!p&&!!m.attachment?.mime.startsWith("image/");
-                const reactionPicker=!own&&<ReactionPicker label={t("react")} selectedEmoji={m.reactions.find(r=>r.userId===userId)?.emoji} disabled={!!pendingReactions[m.id]} onReact={emoji=>{void react(m,emoji)}}/>;
-                const controls=!m.deleted&&!m.pendingStatus&&<div className={cn("message-actions",photoReaction&&"photo-reaction-side")} data-no-swipe>
-                  {!photoReaction&&reactionPicker}
-                  <MessageActions message={m} own={own} pt={lang==="pt"} rooms={rooms} onAction={messageAction}/>
-                  {photoReaction&&<div className="photo-reaction-button">{reactionPicker}</div>}
-                </div>;
+                const photoMessage=!p&&!m.deleted&&!!m.attachment?.mime.startsWith("image/");
                 const suggestion=own&&!m.deleted&&!m.pendingStatus&&!m.eventId&&!m.attachment&&!m.checklist?suggestChecklist(m.text):null;
                 return (
                   <Fragment key={m.id}>
@@ -184,7 +178,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                       own && "own",
                       p && "event-message",
                       grouped && "grouped",
-                      photoReaction && "photo-with-reaction",
+                      photoMessage && !m.pendingStatus && "photo-message-row",
                     )}
                     key={m.id}
                   >
@@ -256,7 +250,10 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                         )}
                       </div>
                     </div>
-                    {controls}
+                    {!m.deleted&&!m.pendingStatus&&<div className={cn("message-actions",photoMessage&&"photo-side-actions")}>
+                      {!own&&<ReactionPicker label={t("react")} selectedEmoji={m.reactions.find(r=>r.userId===userId)?.emoji} disabled={!!pendingReactions[m.id]} onReact={emoji=>{void react(m,emoji)}}/>}
+                      <MessageActions message={m} own={own} pt={lang==="pt"} rooms={rooms} onAction={messageAction}/>
+                    </div>}
                   </SwipeReply></Fragment>
                 );
               })

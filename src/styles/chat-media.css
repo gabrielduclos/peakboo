@@ -118,15 +118,12 @@
 .message-audio>button{color:inherit;text-decoration:underline}
 .voice-player:focus-within .voice-progress input:focus-visible{outline:2px solid var(--voice-ink);outline-offset:2px}
 
-/* Only incoming photo reaction controls move down the right-hand side.
-   The menu remains in its usual side position; the footer is unchanged. */
-.message .photo-reaction-side{align-self:stretch;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;margin:0 0 20px;padding:0;border:0;background:transparent;min-height:72px}
-.message .photo-reaction-side>.bubble-menu-trigger{margin-block:auto;flex-shrink:0}
-.message .photo-reaction-button{display:flex;flex-shrink:0}
-.message .photo-reaction-button>.icon-button{width:36px;height:36px;min-width:36px;min-height:36px}
+/* Photo-only positioning. Non-photo message actions retain their original layout. */
+.message.photo-message-row > .photo-side-actions {align-self:flex-end;margin-top:0;margin-bottom:22px;}
+.message.own.photo-message-row {flex-direction:row;justify-content:flex-end;}
 @media(max-width:700px){
- .message.photo-with-reaction .message-body{max-width:calc(100% - 85px)}
- .message .photo-reaction-side{margin-top:20px;min-height:94px}
- .message .photo-reaction-side>.bubble-menu-trigger{margin-top:0;margin-bottom:auto}
- .message .photo-reaction-button>.icon-button{width:44px;height:44px;min-width:44px;min-height:44px}
+ .message.photo-message-row > .photo-side-actions {margin-top:0;margin-bottom:22px;}
+ .message.photo-message-row .message-body {max-width:calc(100% - 85px);}
+ .message.own.photo-message-row .message-body {max-width:calc(100% - 55px);}
+ .message.photo-message-row > .photo-side-actions > .icon-button {width:44px;height:44px;min-width:44px;min-height:44px;}
 }
