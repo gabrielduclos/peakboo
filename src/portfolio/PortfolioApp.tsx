@@ -632,11 +632,12 @@ export default function App() {
     const next=applyChecklistOperation(message.checklist,op);
     setMessages(old=>({...old,[roomId]:(old[roomId]||[]).map(m=>m.id===messageId?{...m,checklist:next}:m)}));
   }
-  async function messageAction(action:MessageAction|'edit-save',m:Message,target?:string){
+  async function messageAction(action:MessageAction|'edit-save',m:Message,target?:string,operationId?:string){
     if(!selected)return;
     if(action==='reply'){setReplying(m);setEditing(null);composerRef.current?.focus();return}
     if(action==='edit'){setEditing(m);setReplying(null);setText(m.text);composerRef.current?.focus();return}
     if(action==='event'){openEvent(m.text.slice(0,120));return}
+    if(action==='forward'&&target&&m.checklist){const id=operationId||crypto.randomUUID(),checklist:Checklist={title:m.checklist.title,version:1,items:m.checklist.items.map(i=>({id:crypto.randomUUID(),text:i.text,done:i.done}))};const copy:Message={id,text:checklist.title,checklist,senderId:boot.user.id,senderName:boot.user.name,senderImage:boot.user.image,createdAt:new Date().toISOString(),reactions:[]};setMessages(old=>old[target]?.some(x=>x.id===id)?old:({...old,[target]:[...(old[target]||[]),copy]}));setBoot(old=>({...old,rooms:old.rooms.map(r=>r.id===target?{...r,lastText:copy.text,lastAt:copy.createdAt}:r)}));return;}
     if(action==='forward'&&target){const copy={...m,id:crypto.randomUUID(),senderId:boot.user.id,senderName:boot.user.name,senderImage:boot.user.image,createdAt:new Date().toISOString(),reactions:[],pinned:false,replyTo:undefined,replyText:undefined};setMessages(old=>({...old,[target]:[...(old[target]||[]),copy]}));return;}
     if(action==='report'){notify(lang==='pt'?'Denúncia registrada nesta demonstração.':'Report recorded in this demo.');return;}
     setMessages(old=>({...old,[selected]:(old[selected]||[]).map(x=>x.id!==m.id?x:action==='pin'?{...x,pinned:!x.pinned}:action==='delete'?{...x,deleted:true,text:'',attachment:undefined,pinned:false,checklist:null}:{...x,text:target||'',editedAt:new Date().toISOString()})}));

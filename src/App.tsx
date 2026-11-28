@@ -1,7 +1,7 @@
 import {displayName} from "../shared/display-name.mjs";
 import {AuthDialog,SettingsDialog} from "./features/account/AccountDialogs";
 import type {ListDraft} from "./features/chat/SharedChecklist";
-import {suggestChecklist,type Checklist,type ChecklistOperation} from "../shared/checklists.mjs";
+import {suggestChecklist,checklistCopyPayload,type Checklist,type ChecklistOperation} from "../shared/checklists.mjs";
 import {ChatPanel} from "./features/chat/ChatPanel";
 import {EventFormDialog} from "./features/calendar/EventFormDialog";
 import {CalendarPage,EventCard,MiniCalendar} from "./features/calendar/CalendarViews";
@@ -650,13 +650,14 @@ export default function App() {
     const result=await request("/api/rooms/"+roomId+"/messages/"+messageId+"/list","PUT",op);
     if(session===getToken()){commitList(roomId,result.id,result.checklist);if(op.kind==="rename")void refresh().catch(()=>{});}
   }
-  async function messageAction(action:MessageAction|'edit-save',m:Message,target?:string){
+  async function messageAction(action:MessageAction|'edit-save',m:Message,target?:string,operationId?:string){
     if(!selected)return;
     if(action==='reply'){setReplying(m);setEditing(null);composerRef.current?.focus();return}
     if(action==='edit'){setEditing(m);setReplying(null);setText(m.text);composerRef.current?.focus();return}
     if(action==='event'){openEvent(m.text.slice(0,120));return}
     if(action==='forward'){
       if(!target)return;
+      if(m.checklist){const session=getToken();await request('/api/rooms/'+target+'/lists','POST',checklistCopyPayload(m.checklist,operationId||crypto.randomUUID()));if(session===getToken()){void fetchMessages(target).catch(()=>{});void refresh().catch(()=>{});}return;}
       let attachmentId:string|undefined;
       if(m.attachment){const url=await cachedMedia('/api/media/'+m.attachment.id);const blob=await (await fetch(url)).blob();const file=new File([blob],m.attachment.name,{type:m.attachment.mime});attachmentId=(await uploadMedia('/api/rooms/'+target+'/files',file)).id;}
       await request('/api/rooms/'+target+'/messages','POST',{id:crypto.randomUUID(),text:m.text,attachmentId});await fetchMessages(target);await refresh();return;

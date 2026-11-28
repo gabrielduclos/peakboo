@@ -25,3 +25,7 @@ export function applyChecklistOperation(list,op){
   if(Object.entries(value).every(([k,v])=>existing[k]===v))return list;
   return {...list,version:list.version+1,items:items.map(i=>i.id===op.id?{...i,...value}:i)};
 }
+
+// Snapshot export contains no internal identifiers and preserves checked items.
+export function checklistText(list){return [list.title,...list.items.map(i=>(i.done?"[x] ":"[ ] ")+i.text)].join("\n");}
+export function checklistCopyPayload(list,id){return {id,title:list.title,items:list.items.map(i=>i.text),completed:list.items.flatMap((i,index)=>i.done?[index]:[])};}

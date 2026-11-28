@@ -34,7 +34,7 @@ type ChatPanelProps={
  chatScroll:ReturnType<typeof useChatScroll>;canLoadOlder:boolean;onLoadOlder:()=>void;busy:string|null;
  filtering:boolean;historyLoading:boolean;loadingMessages:boolean;filterLoading:boolean;
  currentMessages:Message[];rawMessages:Message[];bottomRef:RefObject<HTMLDivElement|null>;
- eventCard:(p:Plan)=>ReactNode;openDetail:(p:Plan)=>void;messageAction:(action:MessageAction,m:Message,target?:string)=>Promise<void>;
+ eventCard:(p:Plan)=>ReactNode;openDetail:(p:Plan)=>void;messageAction:(action:MessageAction,m:Message,target?:string,operationId?:string)=>Promise<void>;
  jumpToReply:(id:string)=>void;setGalleryId:(id:string|null)=>void;galleryId:string|null;
  deliverPending:(m:PendingMessage)=>void;pendingReactions:Record<string,ReactionChange>;react:(m:Message,emoji:string)=>void;
  failed:FailedMessage|null;sendMessage:(retry?:FailedMessage|null)=>void;
@@ -163,6 +163,11 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                     arr[i - 1].senderId === m.senderId &&
                     !arr[i - 1].eventId &&
                     !p;
+                const photo=!m.deleted&&!p&&!!m.attachment?.mime.startsWith("image/");
+                const controls=!m.deleted&&!m.pendingStatus&&<div className={cn("message-actions",photo&&"photo-message-actions")} data-no-swipe>
+                  {!own&&<ReactionPicker label={t("react")} selectedEmoji={m.reactions.find(r=>r.userId===userId)?.emoji} disabled={!!pendingReactions[m.id]} onReact={emoji=>{void react(m,emoji)}}/>}
+                  <MessageActions message={m} own={own} pt={lang==="pt"} rooms={rooms} onAction={messageAction}/>
+                </div>;
                 const suggestion=own&&!m.deleted&&!m.pendingStatus&&!m.eventId&&!m.attachment&&!m.checklist?suggestChecklist(m.text):null;
                 return (
                   <Fragment key={m.id}>
@@ -206,7 +211,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                         <div className="message-bubble">{m.deleted?(lang==="pt"?'Mensagem removida':'Message removed'):<><MessageMedia attachment={m.attachment} lang={lang} onOpen={()=>setGalleryId(m.id)}/>{m.checklist?<SharedChecklist list={m.checklist} pt={lang==="pt"} onChange={op=>onUpdateList(room.id,m.id,op)}/>:<MessageText text={m.text} lang={lang}/>} </>}</div>{suggestion&&<button className="shared-list-suggestion" type="button" onClick={()=>setListDraft({roomId:room.id,title:suggestion.title,items:suggestion.items,source:m})}><ListChecks size={16}/>{lang==="pt"?"Transformar em lista":"Turn into a list"}</button>}{m.editedAt&&<small>{lang==="pt"?"editada":"edited"}</small>}</>
                       )}
                       {m.pendingStatus&&<div className="pending-message" role="status">{m.pendingStatus==='sending'?<><LoaderCircle size={12} className="spin"/>{lang==='pt'?'Enviando…':'Sending…'}</>:<><span>{lang==='pt'?'Não enviada':'Not sent'}</span><button type="button" onClick={()=>void deliverPending(m as PendingMessage)}>{lang==='pt'?'Tentar novamente':'Retry'}</button></>}</div>}
-                      <div className="message-footer">
+                      <div className={cn("message-footer",photo&&"photo-message-footer")}>
                         {m.reactions.length > 0 && (
                           <span className="reactions">
                             {[
@@ -246,12 +251,10 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                         {own && !m.pendingStatus && (
                           <Check size={12} aria-label={t("send")} />
                         )}
+                        {photo&&controls}
                       </div>
                     </div>
-                    {!m.deleted&&!m.pendingStatus&&<div className="message-actions">
-                      {!own&&<ReactionPicker label={t("react")} selectedEmoji={m.reactions.find(r=>r.userId===userId)?.emoji} disabled={!!pendingReactions[m.id]} onReact={emoji=>{void react(m,emoji)}}/>}
-                      <MessageActions message={m} own={own} pt={lang==="pt"} rooms={rooms} onAction={messageAction}/>
-                    </div>}
+                    {!photo&&controls}
                   </SwipeReply></Fragment>
                 );
               })

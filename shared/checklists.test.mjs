@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {suggestChecklist,applyChecklistOperation} from "./checklists.mjs";
+import {suggestChecklist,applyChecklistOperation,checklistText,checklistCopyPayload} from "./checklists.mjs";
 test("recognizes marked and unmarked multiline lists without automatically converting messages",()=>{
  assert.deepEqual(suggestChecklist("Compras:\n- Arroz\n- Leite"),{title:"Compras",items:["Arroz","Leite"]});
  assert.deepEqual(suggestChecklist("1. Rice\n2. Milk"),{title:"",items:["Rice","Milk"]});
@@ -31,4 +31,11 @@ test("item operations are explicit and idempotent; independent edits are preserv
  assert.equal(base.items[0].done,false);
  assert.throws(()=>applyChecklistOperation(base,{kind:"edit",id:"missing",text:"No"}),/NOT_FOUND/);
  assert.throws(()=>applyChecklistOperation({...base,items:Array.from({length:50},(_,i)=>({id:String(i),text:"x",done:false}))},{kind:"add",id:"new",text:"x"}),/INVALID_INPUT/);
+});
+
+test("export and copy preserve title, order and completion, including empty lists",()=>{
+ const list={title:"Compras",version:4,items:[{id:"a",text:"Café",done:true},{id:"b",text:"Leite",done:false}]};
+ assert.equal(checklistText(list),"Compras\n[x] Café\n[ ] Leite");
+ assert.deepEqual(checklistCopyPayload(list,"copy"),{id:"copy",title:"Compras",items:["Café","Leite"],completed:[0]});
+ assert.deepEqual(checklistCopyPayload({...list,items:[]},"empty"),{id:"empty",title:"Compras",items:[],completed:[]});
 });

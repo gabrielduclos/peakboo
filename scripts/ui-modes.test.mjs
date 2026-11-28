@@ -28,6 +28,21 @@ try{
  }
  assert.ok(!audio.includes('.message-bubble:has(.message-audio)'));assert.ok(audio.includes('.message:not(.own) .voice-player'));assert.ok(audio.includes('[data-theme="dark"] .message.own .voice-player'));
  });
+ await test('checklist actions support internal sharing and TXT export',async()=>{
+ const out=dir+'/list-actions.mjs';await build({entryPoints:['src/ChatTools.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
+ const {MessageActions}=await import(pathToFileURL(out));const root=createRoot(document.getElementById('root'));
+ const checklist={title:'Compras',version:2,items:[{id:'a',text:'Café',done:true}]};const message={id:'m',text:'Compras',checklist,reactions:[]};let forwarded,shared;
+ const originalShare=Object.getOwnPropertyDescriptor(navigator,'share'),originalCanShare=Object.getOwnPropertyDescriptor(navigator,'canShare');
+ Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{shared=data}});Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
+ const choose=async label=>{await act(async()=>[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent===label).click())};
+ try{await act(async()=>root.render(createElement(MessageActions,{message,own:true,pt:true,rooms:[{id:'r',name:'Grupo'}],onAction:async(...args)=>{forwarded=args}})));
+ await act(async()=>document.querySelector('[data-message-actions]').click());await choose('Compartilhar TXT');assert.equal(shared.files[0].name,'Compras.txt');assert.equal(await shared.files[0].text(),'Compras\\n[x] Café');
+ await act(async()=>document.querySelector('[data-message-actions]').click());await choose('Compartilhar lista');await act(async()=>[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Grupo').click());assert.equal(forwarded[0],'forward');assert.equal(forwarded[2],'r');assert.ok(forwarded[3]);
+ }finally{await act(async()=>root.unmount());if(originalShare)Object.defineProperty(navigator,'share',originalShare);else delete navigator.share;if(originalCanShare)Object.defineProperty(navigator,'canShare',originalCanShare);else delete navigator.canShare}
+ });
+ await test('photo message controls are attached to the lower footer',async()=>{
+ const source=await readFile('src/features/chat/ChatPanel.tsx','utf8'),css=await readFile('src/styles/chat-media.css','utf8');assert.ok(source.includes('{photo&&controls}'));assert.ok(source.includes('{!photo&&controls}'));assert.ok(css.includes('.message .photo-message-footer{justify-content:flex-end'));
+ });
  await test('shared chat panel preserves empty state and create-group callback',async()=>{
  const out=dir+'/chat-panel.mjs';await build({entryPoints:['src/features/chat/ChatPanel.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
  const {ChatPanel}=await import(pathToFileURL(out));const root=createRoot(document.getElementById('root'));let created=0;

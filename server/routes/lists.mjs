@@ -4,14 +4,14 @@ import {applyChecklistOperation,suggestChecklist} from "../../shared/checklists.
 const title=z.string().trim().min(1).max(80);
 const item=z.string().trim().min(1).max(200);
 const id=z.string().uuid();
-const create=z.object({id,title,items:z.array(item).min(1).max(50)});
+const create=z.object({id,title,items:z.array(item).max(50),completed:z.array(z.number().int().nonnegative()).max(50).optional()}).refine(d=>d.completed===undefined?d.items.length>0:d.completed.every(i=>i<d.items.length));
 const convert=z.object({title,items:z.array(item).min(1).max(50),originalText:z.string().max(4000)});
 const operation=z.discriminatedUnion("kind",[
  z.object({kind:z.literal("add"),id,text:item}),z.object({kind:z.literal("edit"),id,text:item}),
  z.object({kind:z.literal("toggle"),id,done:z.boolean()}),z.object({kind:z.literal("remove"),id}),
  z.object({kind:z.literal("rename"),title})
 ]);
-const makeList=({title,items})=>({title,version:1,items:items.map(text=>({id:randomUUID(),text,done:false}))});
+const makeList=({title,items,completed=[]})=>({title,version:1,items:items.map((text,index)=>({id:randomUUID(),text,done:completed.includes(index)}))});
 export function registerLists(app,{pool,member,jsonError,publish,push}){
  const root="/api/rooms/:room";
  app.post(root+"/lists",member,async(req,res)=>{

@@ -608,6 +608,15 @@ try {
   check("shared list is created atomically",()=>assert.equal(createdList.status,201));
   const retriedList=await call(listRoot+"/lists",alice.token,"POST",payload);
   check("list creation retries preserve the same items",()=>assert.deepEqual(retriedList.data.checklist,createdList.data.checklist));
+  const copyPayload={id:randomUUID(),title:"Copied list",items:["Rice","Milk"],completed:[0]};
+  const copiedList=await call(listRoot+"/lists",bob.token,"POST",copyPayload);
+  check("copied lists preserve checked state atomically",()=>{assert.equal(copiedList.status,201);assert.deepEqual(copiedList.data.checklist.items.map(i=>i.done),[true,false]);assert.notEqual(copiedList.data.checklist.items[0].id,createdList.data.checklist.items[0].id)});
+  const forbiddenCopy=await call(listRoot+"/lists",charlie.token,"POST",{...copyPayload,id:randomUUID()});
+  check("outsiders cannot create copied lists",()=>assert.equal(forbiddenCopy.status,404));
+  const badCopy=await call(listRoot+"/lists",bob.token,"POST",{...copyPayload,id:randomUUID(),completed:[2]});
+  check("invalid completed indexes are rejected",()=>assert.equal(badCopy.status,400));
+  const emptyCopy=await call(listRoot+"/lists",bob.token,"POST",{id:randomUUID(),title:"Empty copy",items:[],completed:[]});
+  check("empty copied lists are supported",()=>{assert.equal(emptyCopy.status,201);assert.equal(emptyCopy.data.checklist.items.length,0)});
   const listPath=listRoot+"/messages/"+listId+"/list";
   const [rice,milk]=createdList.data.checklist.items;
   const outsiderList=await call(listPath,charlie.token,"PUT",{kind:"toggle",id:rice.id,done:true});
