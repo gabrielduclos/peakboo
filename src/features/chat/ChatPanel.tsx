@@ -164,6 +164,10 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                     !arr[i - 1].eventId &&
                     !p;
                 const photoMessage=!p&&!m.deleted&&!!m.attachment?.mime.startsWith("image/");
+                const controls=!m.deleted&&!m.pendingStatus&&<div className={cn("message-actions",photoMessage&&"photo-side-actions")}>
+                      {!own&&<ReactionPicker label={t("react")} selectedEmoji={m.reactions.find(r=>r.userId===userId)?.emoji} disabled={!!pendingReactions[m.id]} onReact={emoji=>{void react(m,emoji)}}/>}
+                      <MessageActions message={m} own={own} pt={lang==="pt"} rooms={rooms} onAction={messageAction}/>
+                    </div>;
                 const suggestion=own&&!m.deleted&&!m.pendingStatus&&!m.eventId&&!m.attachment&&!m.checklist?suggestChecklist(m.text):null;
                 return (
                   <Fragment key={m.id}>
@@ -200,14 +204,18 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                       {!own && !grouped && (
                         <button type="button" className="sender-name profile-name-link" data-sender-color={senderColorIndex(m.senderId)} onClick={()=>onProfile?.({id:m.senderId,name:m.senderName,image:m.senderImage})} disabled={!onProfile}>{displayName(m.senderName)}</button>
                       )}
+                      {!p&&m.pinned&&<small className="pinned-label">📌 {lang==="pt"?'Fixada':'Pinned'}</small>}
+                      {!p&&m.replyTo&&!m.deleted&&<ReplyReference message={m} source={rawMessages.find(x=>x.id===m.replyTo)} ownId={userId} lang={lang} onJump={()=>{void jumpToReply(m.replyTo!)}}/>}
+                      <div className={cn("message-content-grid",!p&&!!controls&&"message-with-side-actions")}>
+                      <div className="message-content-main">
                       {p ? (
                         eventCard(p)
                       ) : (
-                        <>{m.pinned&&<small className="pinned-label">📌 {lang==="pt"?'Fixada':'Pinned'}</small>}
-                        {m.replyTo&&!m.deleted&&<ReplyReference message={m} source={rawMessages.find(x=>x.id===m.replyTo)} ownId={userId} lang={lang} onJump={()=>{void jumpToReply(m.replyTo!)}}/>}
+                        <>
                         <div className="message-bubble">{m.deleted?(lang==="pt"?'Mensagem removida':'Message removed'):<><MessageMedia attachment={m.attachment} lang={lang} onOpen={()=>setGalleryId(m.id)}/>{m.checklist?<SharedChecklist list={m.checklist} pt={lang==="pt"} onChange={op=>onUpdateList(room.id,m.id,op)}/>:<MessageText text={m.text} lang={lang}/>} </>}</div>{suggestion&&<button className="shared-list-suggestion" type="button" onClick={()=>setListDraft({roomId:room.id,title:suggestion.title,items:suggestion.items,source:m})}><ListChecks size={16}/>{lang==="pt"?"Transformar em lista":"Turn into a list"}</button>}{m.editedAt&&<small>{lang==="pt"?"editada":"edited"}</small>}</>
                       )}
                       {m.pendingStatus&&<div className="pending-message" role="status">{m.pendingStatus==='sending'?<><LoaderCircle size={12} className="spin"/>{lang==='pt'?'Enviando…':'Sending…'}</>:<><span>{lang==='pt'?'Não enviada':'Not sent'}</span><button type="button" onClick={()=>void deliverPending(m as PendingMessage)}>{lang==='pt'?'Tentar novamente':'Retry'}</button></>}</div>}
+                      </div>
                       <div className="message-footer">
                         {m.reactions.length > 0 && (
                           <span className="reactions">
@@ -249,11 +257,10 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                           <Check size={12} aria-label={t("send")} />
                         )}
                       </div>
+                      {!p&&controls}
+                      </div>
                     </div>
-                    {!m.deleted&&!m.pendingStatus&&<div className={cn("message-actions",photoMessage&&"photo-side-actions")}>
-                      {!own&&<ReactionPicker label={t("react")} selectedEmoji={m.reactions.find(r=>r.userId===userId)?.emoji} disabled={!!pendingReactions[m.id]} onReact={emoji=>{void react(m,emoji)}}/>}
-                      <MessageActions message={m} own={own} pt={lang==="pt"} rooms={rooms} onAction={messageAction}/>
-                    </div>}
+                    {p&&controls}
                   </SwipeReply></Fragment>
                 );
               })

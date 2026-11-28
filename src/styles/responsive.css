@@ -482,11 +482,11 @@
   }
   .message-actions {
     opacity: 1;
-    align-self: center;
-    margin: 0 0 22px;
+    align-self: flex-start;
+    margin: 0;
     border: 0;
     background: transparent;
-    flex-direction: row;
+    flex-direction: column;
     align-items: center;
   }
   .message-actions > .icon-button.tiny {
@@ -496,17 +496,14 @@
     min-height: 44px;
     flex-shrink: 0;
   }
-  .message:not(.own):not(.grouped):not(.photo-message-row) > .message-actions {
-    margin-top: 15px;
-  }
   .message-body {
     flex-shrink: 1;
   }
   .message:not(.own):not(.event-message) > .message-body {
-    max-width: calc(100% - 123px);
+    max-width: calc(100% - 29px);
   }
   .message.own:not(.event-message) > .message-body {
-    max-width: calc(100% - 50px);
+    max-width: min(100%, calc(84% + 44px));
   }
   .event-message .message-body {
     max-width: calc(100% - 25px);
