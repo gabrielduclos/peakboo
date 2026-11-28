@@ -118,9 +118,15 @@
 .message-audio>button{color:inherit;text-decoration:underline}
 .voice-player:focus-within .voice-progress input:focus-visible{outline:2px solid var(--voice-ink);outline-offset:2px}
 
-/* Photo actions stay at the lower right of the media message, not beside it. */
-.message .photo-message-footer{justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
-.message .photo-message-footer .reactions{flex-wrap:wrap;justify-content:flex-end;max-width:100%;margin-right:0}
-.message .photo-message-actions{display:inline-flex;flex-direction:row;align-items:center;align-self:center;gap:0;opacity:1;margin:0;border:0;background:transparent;flex-shrink:0}
-.message .photo-message-actions>.icon-button{display:inline-flex;width:32px;height:32px;min-width:32px;min-height:32px}
-@media(max-width:700px){.message .photo-message-actions>.icon-button{width:44px;height:44px;min-width:44px;min-height:44px}}
+/* Only incoming photo reaction controls move down the right-hand side.
+   The menu remains in its usual side position; the footer is unchanged. */
+.message .photo-reaction-side{align-self:stretch;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;margin:0 0 20px;padding:0;border:0;background:transparent;min-height:72px}
+.message .photo-reaction-side>.bubble-menu-trigger{margin-block:auto;flex-shrink:0}
+.message .photo-reaction-button{display:flex;flex-shrink:0}
+.message .photo-reaction-button>.icon-button{width:36px;height:36px;min-width:36px;min-height:36px}
+@media(max-width:700px){
+ .message.photo-with-reaction .message-body{max-width:calc(100% - 85px)}
+ .message .photo-reaction-side{margin-top:20px;min-height:94px}
+ .message .photo-reaction-side>.bubble-menu-trigger{margin-top:0;margin-bottom:auto}
+ .message .photo-reaction-button>.icon-button{width:44px;height:44px;min-width:44px;min-height:44px}
+}

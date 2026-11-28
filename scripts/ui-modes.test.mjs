@@ -40,8 +40,13 @@ try{
  await act(async()=>document.querySelector('[data-message-actions]').click());await choose('Compartilhar lista');await act(async()=>[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Grupo').click());assert.equal(forwarded[0],'forward');assert.equal(forwarded[2],'r');assert.ok(forwarded[3]);
  }finally{await act(async()=>root.unmount());if(originalShare)Object.defineProperty(navigator,'share',originalShare);else delete navigator.share;if(originalCanShare)Object.defineProperty(navigator,'canShare',originalCanShare);else delete navigator.canShare}
  });
- await test('photo message controls are attached to the lower footer',async()=>{
- const source=await readFile('src/features/chat/ChatPanel.tsx','utf8'),css=await readFile('src/styles/chat-media.css','utf8');assert.ok(source.includes('{photo&&controls}'));assert.ok(source.includes('{!photo&&controls}'));assert.ok(css.includes('.message .photo-message-footer{justify-content:flex-end'));
+ await test('only incoming photo reaction controls move to the lower right; original footer and menu remain',async()=>{
+ const source=await readFile('src/features/chat/ChatPanel.tsx','utf8'),css=await readFile('src/styles/chat-media.css','utf8');
+ assert.ok(source.includes('const photoReaction=!own&&!m.deleted&&!m.pendingStatus&&!p&&!!m.attachment?.mime.startsWith("image/")'));
+ assert.ok(source.includes('{photoReaction&&<div className="photo-reaction-button">{reactionPicker}</div>}'));
+ assert.ok(source.includes('<div className="message-footer">'));assert.ok(!source.includes('photo-message-footer'));
+ assert.ok(source.includes('{!photoReaction&&reactionPicker}'));assert.ok(css.includes('.message .photo-reaction-side{align-self:stretch;flex-direction:column'));
+ assert.ok(css.includes('.message .photo-reaction-button>.icon-button{width:44px;height:44px'));
  });
  await test('shared chat panel preserves empty state and create-group callback',async()=>{
  const out=dir+'/chat-panel.mjs';await build({entryPoints:['src/features/chat/ChatPanel.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
