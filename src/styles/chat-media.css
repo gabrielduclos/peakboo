@@ -118,12 +118,6 @@
 .message-audio>button{color:inherit;text-decoration:underline}
 .voice-player:focus-within .voice-progress input:focus-visible{outline:2px solid var(--voice-ink);outline-offset:2px}
 
-/* Photo-only positioning. Non-photo message actions retain their original layout. */
-.message.photo-message-row > .photo-side-actions {align-self:flex-end;margin-top:0;margin-bottom:22px;}
+/* Photo-only positioning. Other message actions remain centered beside the bubble. */
+.message.photo-message-row > .photo-side-actions {align-self:flex-end;flex-direction:row;align-items:center;margin-top:0;margin-bottom:22px;}
 .message.own.photo-message-row {flex-direction:row;justify-content:flex-end;}
-@media(max-width:700px){
- .message.photo-message-row > .photo-side-actions {margin-top:0;margin-bottom:22px;}
- .message.photo-message-row .message-body {max-width:calc(100% - 85px);}
- .message.own.photo-message-row .message-body {max-width:calc(100% - 55px);}
- .message.photo-message-row > .photo-side-actions > .icon-button {width:44px;height:44px;min-width:44px;min-height:44px;}
-}

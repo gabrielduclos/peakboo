@@ -482,19 +482,31 @@
   }
   .message-actions {
     opacity: 1;
-    align-self: flex-start;
-    margin-top: 20px;
+    align-self: center;
+    margin: 0 0 22px;
     border: 0;
     background: transparent;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: center;
   }
-  .message-actions .icon-button {
-    width: 23px;
-    height: 23px;
-    min-width: 23px;
+  .message-actions > .icon-button.tiny {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
   }
-  .message.own .message-actions {
-    margin-top: 5px;
+  .message:not(.own):not(.grouped):not(.photo-message-row) > .message-actions {
+    margin-top: 15px;
+  }
+  .message-body {
+    flex-shrink: 1;
+  }
+  .message:not(.own):not(.event-message) > .message-body {
+    max-width: calc(100% - 123px);
+  }
+  .message.own:not(.event-message) > .message-body {
+    max-width: calc(100% - 50px);
   }
   .event-message .message-body {
     max-width: calc(100% - 25px);

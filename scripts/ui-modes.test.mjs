@@ -48,6 +48,10 @@ try{
  assert.ok(!source.includes('photo-message-footer'));assert.ok(!source.includes('photo-reaction-button'));
  assert.ok(css.includes('.message.photo-message-row > .photo-side-actions {align-self:flex-end'));
  assert.ok(!responsive.includes('.message-actions > .icon-button:nth-child(2)'));
+ const mobileActions=responsive.match(/\.message-actions\s*\{([^}]+)\}/)?.[1];
+ assert.ok(mobileActions);assert.match(mobileActions,/flex-direction:\s*row/);assert.match(mobileActions,/align-self:\s*center/);assert.doesNotMatch(mobileActions,/margin-top:\s*20px/);
+ const photoActions=css.match(/\.message\.photo-message-row > \.photo-side-actions\s*\{([^}]+)\}/)?.[1];assert.match(photoActions,/flex-direction:\s*row/);assert.match(photoActions,/align-self:\s*flex-end/);
+ assert.match(responsive,/\.message-actions > \.icon-button\.tiny\s*\{[^}]*min-width:\s*44px/);
  const out=dir+'/photo-actions-panel.mjs';await build({entryPoints:['src/features/chat/ChatPanel.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
  const {ChatPanel}=await import(pathToFileURL(out));const root=createRoot(document.getElementById('root'));const noop=()=>{},asyncNoop=async()=>{};const room={id:'r',name:'Group',memberCount:2,color:'blue'};
  const messages=['text','image','audio','video','file','list'].map((kind,index)=>({id:kind,text:kind,senderId:'peer',senderName:'Peer',createdAt:new Date(2026,10,28,12,index).toISOString(),reactions:[],...(kind==='list'?{checklist:{title:'List',version:1,items:[]}}:kind==='text'?{}:{attachment:{id:kind,name:kind,mime:({image:'image/jpeg',audio:'audio/mpeg',video:'video/mp4',file:'text/plain'})[kind],size:1,url:'data:text/plain,a'}})}));
