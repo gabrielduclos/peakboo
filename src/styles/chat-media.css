@@ -124,4 +124,4 @@
 .message-content-main {grid-column:1;grid-row:1;min-width:0;}
 .message-content-grid > .message-footer {grid-column:1;grid-row:2;align-self:start;flex-wrap:wrap;}
 .message-content-grid > .message-actions {grid-column:2;grid-row:1 / span 2;align-self:start;display:flex;flex-direction:column;align-items:center;gap:0;margin:0;padding:0;border:0;background:transparent;}
-.message.photo-message-row .message-content-grid > .photo-side-actions {grid-row:1;align-self:end;}
+.message.bottom-actions-row .message-content-grid > .bottom-side-actions {grid-row:1;align-self:end;}
