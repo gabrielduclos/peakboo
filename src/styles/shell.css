@@ -255,8 +255,8 @@
   flex-direction: column;
 }
 .topbar {
-  height: 80px;
-  min-height: 80px;
+  height: 56px;
+  min-height: 56px;
   padding: 0 30px;
   border-bottom: 1px solid var(--line);
   display: flex;
