@@ -126,6 +126,13 @@
 .message-content-grid > .message-actions {grid-column:2;grid-row:1 / span 2;align-self:start;display:flex;flex-direction:column;align-items:center;gap:0;margin:0;padding:0;border:0;background:transparent;}
 .message.bottom-actions-row .message-content-grid > .bottom-side-actions {grid-row:1;align-self:end;}
 
+/* Outgoing messages mirror the toolbar horizontally, preserving vertical alignment. */
+.message.own .message-content-grid.message-with-side-actions {grid-template-columns:auto minmax(0,1fr);}
+.message.own .message-content-grid.message-with-side-actions > .message-content-main,
+.message.own .message-content-grid.message-with-side-actions > .message-footer {grid-column:2;}
+.message.own .message-content-grid.message-with-side-actions > .message-actions {grid-column:1;}
+
+
 /* Compact desktop conversation header and pinned message bar; keep mobile unchanged. */
 @media (min-width: 701px) {
   .chat-header { height: 56px; min-height: 56px; flex-shrink: 0; }
