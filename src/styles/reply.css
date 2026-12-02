@@ -10,3 +10,6 @@ button.reply-reference-line:hover{text-decoration:underline}
 .reply-cancel{display:grid;place-items:center;flex:none;width:32px;height:32px;color:inherit}
 .reply-highlight .message-bubble{outline:2px solid var(--primary);outline-offset:3px}
 
+/* A quoted message must not determine the width of the actual bubble. */
+.message-body > .reply-reference {contain:inline-size;width:100%;max-width:240px;box-sizing:border-box;overflow:hidden;}
+.message-body > .reply-reference .reply-reference-line {overflow:hidden;}

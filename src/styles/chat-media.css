@@ -142,14 +142,13 @@
 }
 
 
-/* Compact visual spacing without overlapping touch targets. */
-@media (min-width:701px) and (pointer:fine) {
-  .message-content-grid > .message-actions > .icon-button.tiny {width:26px;height:26px;min-width:26px;min-height:26px;}
+/* Keep both action icons beside the bubble, never in the timestamp row. */
+.message-content-grid > .message-actions {grid-row:1;align-self:start;}
+.message-content-grid > .message-actions > .icon-button.tiny {
+  width:28px;min-width:28px;height:22px;min-height:22px;padding:0;
 }
+.message-content-grid > .message-actions > .icon-button > svg {translate:none;}
 @media (max-width:700px), (pointer:coarse) {
-  .message-content-grid > .message-actions > .icon-button.tiny {width:44px;height:44px;min-width:44px;min-height:44px;}
-  .message:not(.own) .message-content-grid > .message-actions > .icon-button > svg {translate:-6px 0;}
-  .message.own .message-content-grid > .message-actions > .icon-button > svg {translate:6px 0;}
-  .message:not(.own) .message-content-grid > .message-actions:has(> .icon-button:nth-child(2)) > .icon-button:first-child > svg {translate:-6px 7px;}
-  .message:not(.own) .message-content-grid > .message-actions:has(> .icon-button:nth-child(2)) > .icon-button:nth-child(2) > svg {translate:-6px -7px;}
+  .message-content-grid > .message-actions > .icon-button.tiny {width:32px;min-width:32px;height:24px;min-height:24px;}
 }
+
