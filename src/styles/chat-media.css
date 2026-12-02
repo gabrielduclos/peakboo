@@ -120,7 +120,7 @@
 
 /* Anchor controls to the bubble rather than the sender name, reply header or timestamp. */
 .message-content-grid {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;min-width:0;}
-.message-content-grid.message-with-side-actions {grid-template-columns:minmax(0,1fr) auto;column-gap:6px;}
+.message-content-grid.message-with-side-actions {grid-template-columns:minmax(0,1fr) auto;column-gap:2px;}
 .message-content-main {grid-column:1;grid-row:1;min-width:0;}
 .message-content-grid > .message-footer {grid-column:1;grid-row:2;align-self:start;flex-wrap:wrap;}
 .message-content-grid > .message-actions {grid-column:2;grid-row:1 / span 2;align-self:start;display:flex;flex-direction:column;align-items:center;gap:0;margin:0;padding:0;border:0;background:transparent;}
@@ -139,4 +139,17 @@
   .chat-header .chat-photo-button > .avatar { width: 36px; height: 36px; flex-basis: 36px; }
   .chat-header-title > button { margin-top: 2px; }
   .pinned-chat-bar { padding-block: 0; min-height: 44px; }
+}
+
+
+/* Compact visual spacing without overlapping touch targets. */
+@media (min-width:701px) and (pointer:fine) {
+  .message-content-grid > .message-actions > .icon-button.tiny {width:26px;height:26px;min-width:26px;min-height:26px;}
+}
+@media (max-width:700px), (pointer:coarse) {
+  .message-content-grid > .message-actions > .icon-button.tiny {width:44px;height:44px;min-width:44px;min-height:44px;}
+  .message:not(.own) .message-content-grid > .message-actions > .icon-button > svg {translate:-6px 0;}
+  .message.own .message-content-grid > .message-actions > .icon-button > svg {translate:6px 0;}
+  .message:not(.own) .message-content-grid > .message-actions:has(> .icon-button:nth-child(2)) > .icon-button:first-child > svg {translate:-6px 7px;}
+  .message:not(.own) .message-content-grid > .message-actions:has(> .icon-button:nth-child(2)) > .icon-button:nth-child(2) > svg {translate:-6px -7px;}
 }
