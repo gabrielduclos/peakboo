@@ -11,7 +11,7 @@ import {MessageActions,DaySeparator,ChatFilters,emptyFilter,type ChatFilter,type
 import {LiveMessageComposer} from "../../LiveMessageComposer";
 import {MessageMedia,MessageText,mediaLabel} from "../../Media";
 import UpcomingEventsBar from "../../UpcomingEventsBar";
-import {localDayKey} from "../../messageTimestamp";
+import {localDayKey,messageMinuteKey} from "../../messageTimestamp";
 import {senderColorIndex} from "../../senderColors";
 import type {useChatScroll} from "../../useChatScroll";
 import type {PendingMessage} from "../../useOptimisticMessages";
@@ -42,7 +42,7 @@ type ChatPanelProps={
  selected:string|null;text:string;setText:(text:string)=>void;sendAttachment:(file:File,caption:string)=>Promise<void>;
  sendLocation:(lat:number,lon:number,caption:string)=>Promise<void>;composerRef:RefObject<HTMLTextAreaElement|null>;
 };
-export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,onRoomPhoto,onProfile,showMembers,invite,onCreateEvent,onCreateRoom,showChatSearch,setShowChatSearch,chatQuery,setChatQuery,chatFilter,setChatFilter,pinnedMessages,chatScroll,canLoadOlder,onLoadOlder,busy,filtering,historyLoading,loadingMessages,filterLoading,currentMessages,rawMessages,bottomRef,eventCard,openDetail,messageAction,jumpToReply,setGalleryId,galleryId,deliverPending,pendingReactions,react,failed,sendMessage,replying,editing,setReplying,setEditing,selected,text,setText,sendAttachment,sendLocation,composerRef,onSaveList,onUpdateList,loadReactionMembers}:ChatPanelProps){
+export function ChatPanel({room,rooms,events,userId,lang,locale,t,onBack,onRoomPhoto,onProfile,showMembers,invite,onCreateEvent,onCreateRoom,showChatSearch,setShowChatSearch,chatQuery,setChatQuery,chatFilter,setChatFilter,pinnedMessages,chatScroll,canLoadOlder,onLoadOlder,busy,filtering,historyLoading,loadingMessages,filterLoading,currentMessages,rawMessages,bottomRef,eventCard,openDetail,messageAction,jumpToReply,setGalleryId,galleryId,deliverPending,pendingReactions,react,failed,sendMessage,replying,editing,setReplying,setEditing,selected,text,setText,sendAttachment,sendLocation,composerRef,onSaveList,onUpdateList,loadReactionMembers}:ChatPanelProps){
  const [listDraft,setListDraft]=useState<{roomId:string;title:string;items:string[];source?:Message}|null>(null);
  const [reactionTarget,setReactionTarget]=useState<{roomId:string;userId:string;messageId:string}|null>(null);
  const [reactionPeople,setReactionPeople]=useState<{id:string;name:string;image?:string|null}[]>([]);
@@ -159,7 +159,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                     : null,
                   grouped =
                     i > 0 &&
-                    localDayKey(new Date(arr[i-1].createdAt))===localDayKey(new Date(m.createdAt)) &&
+                    messageMinuteKey(arr[i-1].createdAt)===messageMinuteKey(m.createdAt) &&
                     arr[i - 1].senderId === m.senderId &&
                     !arr[i - 1].eventId &&
                     !p;
@@ -171,7 +171,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                 const suggestion=own&&!m.deleted&&!m.pendingStatus&&!m.eventId&&!m.attachment&&!m.checklist?suggestChecklist(m.text):null;
                 return (
                   <Fragment key={m.id}>
-                  {(i===0||localDayKey(new Date(arr[i-1].createdAt))!==localDayKey(new Date(m.createdAt)))&&<DaySeparator day={localDayKey(new Date(m.createdAt))} value={chatFilter} onChange={setChatFilter} lang={lang}/>}
+                  {(i===0||messageMinuteKey(arr[i-1].createdAt)!==messageMinuteKey(m.createdAt))&&<DaySeparator timestamp={m.createdAt} day={localDayKey(new Date(m.createdAt))} value={chatFilter} onChange={setChatFilter} lang={lang}/>}
                   <SwipeReply
                     disabled={!!m.deleted||!!m.pendingStatus||!!p}
                     onReply={()=>{void messageAction('reply',m)}}
@@ -216,7 +216,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                       )}
                       {m.pendingStatus&&<div className="pending-message" role="status">{m.pendingStatus==='sending'?<><LoaderCircle size={12} className="spin"/>{lang==='pt'?'Enviando…':'Sending…'}</>:<><span>{lang==='pt'?'Não enviada':'Not sent'}</span><button type="button" onClick={()=>void deliverPending(m as PendingMessage)}>{lang==='pt'?'Tentar novamente':'Retry'}</button></>}</div>}
                       </div>
-                      <div className="message-footer">
+                      <div className="message-footer" hidden={!m.reactions.length&&(!own||!!m.pendingStatus)}>
                         {m.reactions.length > 0 && (
                           <span className="reactions">
                             {[
@@ -250,9 +250,6 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,time,onBack,on
                             ))}
                           </span>
                         )}
-                        <time dateTime={m.createdAt}>
-                          {time(m.createdAt)}
-                        </time>
                         {own && !m.pendingStatus && (
                           <Check size={12} aria-label={t("send")} />
                         )}

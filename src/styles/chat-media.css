@@ -152,3 +152,11 @@
   .message-content-grid > .message-actions > .icon-button.tiny {width:32px;min-width:32px;height:24px;min-height:24px;}
 }
 
+
+/* Plain centered minute labels; retain the existing date-filter action. */
+.chat-history .minute-separator {margin:16px 0 12px;}
+.chat-history .minute-separator::before,.chat-history .minute-separator::after {display:none;}
+.minute-separator .date-filter-trigger {border:0;background:transparent;padding:4px 8px;font-size:12px;font-weight:400;}
+.message-content-grid > .message-footer[hidden] {display:none;}
+.chat-history .message {margin-bottom:8px;}
+.chat-history .message.grouped {margin-top:0;}
