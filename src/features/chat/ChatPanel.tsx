@@ -1,6 +1,6 @@
 import {displayName} from "../../../shared/display-name.mjs";
 import {Fragment,useEffect,useState,type ReactNode,type RefObject} from "react";
-import {ArrowLeft,Users,Search,ListChecks,X,ChevronDown,LoaderCircle,Check,MessageCircle,ArrowDown,Plus} from "lucide-react";
+import {ArrowLeft,Users,Search,ListChecks,X,ChevronDown,LoaderCircle,MessageCircle,ArrowDown,Plus} from "lucide-react";
 import {Avatar,Button,Logo,Modal,cn} from "../../components";
 import type {Room,Message,Plan,Color} from "../../types";
 import {ReplyReference} from "../../ReplyReference";
@@ -216,7 +216,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,onBack,onRoomP
                       )}
                       {m.pendingStatus&&<div className="pending-message" role="status">{m.pendingStatus==='sending'?<><LoaderCircle size={12} className="spin"/>{lang==='pt'?'Enviando…':'Sending…'}</>:<><span>{lang==='pt'?'Não enviada':'Not sent'}</span><button type="button" onClick={()=>void deliverPending(m as PendingMessage)}>{lang==='pt'?'Tentar novamente':'Retry'}</button></>}</div>}
                       </div>
-                      <div className="message-footer" hidden={!m.reactions.length&&(!own||!!m.pendingStatus)}>
+                      <div className="message-footer" hidden={!m.reactions.length}>
                         {m.reactions.length > 0 && (
                           <span className="reactions">
                             {[
@@ -250,9 +250,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,onBack,onRoomP
                             ))}
                           </span>
                         )}
-                        {own && !m.pendingStatus && (
-                          <Check size={12} aria-label={t("send")} />
-                        )}
+
                       </div>
                       {!p&&controls}
                       </div>
