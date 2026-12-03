@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject, type PointerEvent } from 'react';
 import { CalendarPlus, ListChecks, Camera, FileText, Images, MapPin, Mic, Pause, Pencil, Play, Plus, Send, Smile, Video, X } from 'lucide-react';
 import { attachmentLabel } from './chatAttachmentLabels';
 import { createPortal } from 'react-dom';
@@ -72,6 +72,9 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
   const voiceBusy=useRef(false);
   const [voiceProcessing,setVoiceProcessing]=useState(false);
   const finishRequested=useRef(false);
+  const holdGesture=useRef<{id:number;timer:number;started:boolean;released:boolean}|null>(null);
+  const suppressVoiceClick=useRef(false);
+  const [holdingVoice,setHoldingVoice]=useState(false);
   const [pausedAudio,setPausedAudio]=useState<string|null>(null);
   const pausedAudioRef=useRef<string|null>(null);
   function clearPausedAudio(){
@@ -85,6 +88,8 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     mounted.current = true;
     return ()=>{
       mounted.current = false;
+      if(holdGesture.current)window.clearTimeout(holdGesture.current.timer);
+      holdGesture.current=null;
       optimizationController.current?.abort();
       if(recorder.current && recorder.current.state!=='inactive') { recorder.current.onstop=null; recorder.current.stop(); }
       audioStream.current?.getTracks().forEach(track=>track.stop());
@@ -279,7 +284,36 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     }
   }
 
-  async function toggleRecording() {
+  function beginVoiceHold(event:PointerEvent<HTMLButtonElement>){
+    if(!event.isPrimary||event.button!==0)return;
+    suppressVoiceClick.current=false;
+    if(recording!=='idle'||voiceBusy.current||holdGesture.current)return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const gesture={id:event.pointerId,timer:0,started:false,released:false};
+    holdGesture.current=gesture;
+    gesture.timer=window.setTimeout(()=>{
+      if(holdGesture.current!==gesture)return;
+      gesture.started=true;suppressVoiceClick.current=true;setHoldingVoice(true);
+      void toggleRecording(gesture);
+    },250);
+  }
+  function endVoiceHold(event:PointerEvent<HTMLButtonElement>,cancel=false){
+    const gesture=holdGesture.current;
+    if(!gesture||gesture.id!==event.pointerId)return;
+    window.clearTimeout(gesture.timer);holdGesture.current=null;
+    if(!gesture.started){if(cancel)suppressVoiceClick.current=true;return;}
+    gesture.released=true;setHoldingVoice(false);
+    if(cancel){
+      discardRecording.current=true;finishRequested.current=false;
+      if(!voiceBusy.current)cancelRecording();
+    }else if(!voiceBusy.current&&recorder.current?.state==='recording'){
+      void toggleRecording();
+    }else if(voiceBusy.current){
+      // Permission/start still pending: do not record after the finger is released.
+      discardRecording.current=true;
+    }
+  }
+  async function toggleRecording(gesture?:{released:boolean}) {
     if(voiceBusy.current)return;
     const active=recorder.current;
     if(active&&(active.state==='recording'||active.state==='paused')){
@@ -293,7 +327,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     voiceBusy.current=true;setVoiceProcessing(true);
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:true});
-      if(!mounted.current){stream.getTracks().forEach(t=>t.stop());return;}
+      if(!mounted.current||gesture?.released){stream.getTracks().forEach(t=>t.stop());voiceBusy.current=false;if(mounted.current)setVoiceProcessing(false);return;}
       audioStream.current=stream;recordingChunks.current=[];discardRecording.current=false;finishRequested.current=false;
       const preferred=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus']
         .find(mime=>MediaRecorder.isTypeSupported(mime));
@@ -621,9 +655,15 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
         className="chat-send-touch grid size-11 lg:size-12 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <Send className="size-5"/>
       </button>
-      : <button type="button" onClick={()=>void toggleRecording()} disabled={voiceProcessing || sending || sendingPhotos || editing || optimizing || (!!pending && recording==='idle') || pendingPhotos.length>0}
+      : <button type="button" onPointerDown={beginVoiceHold}
+        onPointerUp={event=>endVoiceHold(event)}
+        onPointerCancel={event=>endVoiceHold(event,true)}
+        onLostPointerCapture={event=>endVoiceHold(event,true)}
+        onContextMenu={event=>event.preventDefault()}
+        onClick={event=>{if(event.detail!==0&&suppressVoiceClick.current){suppressVoiceClick.current=false;return;}void toggleRecording();}}
+        disabled={!holdingVoice&&(voiceProcessing || sending || sendingPhotos || editing || optimizing || (!!pending && recording==='idle') || pendingPhotos.length>0)}
         aria-label={recording!=='idle'?(pt?'Finalizar gravação':'Finish recording'):(pt?'Gravar áudio':'Record voice note')}
-        className={cn('chat-send-touch grid size-11 lg:size-12 shrink-0 place-items-center',recording!=='idle'?'bg-destructive text-destructive-foreground':'text-muted-foreground',sending && 'opacity-40')}>
+        className={cn('chat-send-touch touch-none select-none grid size-11 lg:size-12 shrink-0 place-items-center',recording!=='idle'?'bg-destructive text-destructive-foreground':'text-muted-foreground',sending && 'opacity-40')}>
         {voiceProcessing?<span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" role="status"/>:recording!=='idle'?<Send className="size-5"/>:<Mic className="size-5"/>}
       </button>}
   </form>;
