@@ -160,3 +160,5 @@
 .message-content-grid > .message-footer[hidden] {display:none;}
 .chat-history .message {margin-bottom:8px;}
 .chat-history .message.grouped {margin-top:0;}
+
+.message-bubble > .message-edited-label {display:block;margin-top:4px;text-align:right;font-size:10px;line-height:1.3;color:inherit;opacity:.8;white-space:nowrap;}
