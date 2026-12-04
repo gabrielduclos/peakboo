@@ -36,7 +36,7 @@ try{
  Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{shared=data}});Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
  const choose=async label=>{await act(async()=>[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent===label).click())};
  try{await act(async()=>root.render(createElement(MessageActions,{message,own:true,pt:true,rooms:[{id:'r',name:'Grupo'}],onAction:async(...args)=>{forwarded=args}})));
- await act(async()=>document.querySelector('[data-message-actions]').click());await choose('Compartilhar TXT');assert.equal(shared.files[0].name,'Compras.txt');assert.equal(await shared.files[0].text(),'Compras\\n[x] Café');
+ await act(async()=>document.querySelector('[data-message-actions]').click());await choose('Compartilhar TXT');assert.equal(shared.files[0].name,'Compras.txt');assert.equal(await shared.files[0].text(),'Compras\n[x] Café');
  await act(async()=>document.querySelector('[data-message-actions]').click());await choose('Compartilhar lista');await act(async()=>[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent==='Grupo').click());assert.equal(forwarded[0],'forward');assert.equal(forwarded[2],'r');assert.ok(forwarded[3]);
  }finally{await act(async()=>root.unmount());if(originalShare)Object.defineProperty(navigator,'share',originalShare);else delete navigator.share;if(originalCanShare)Object.defineProperty(navigator,'canShare',originalCanShare);else delete navigator.canShare}
  });
@@ -44,7 +44,7 @@ try{
  const source=await readFile('src/features/chat/ChatPanel.tsx','utf8'),css=await readFile('src/styles/chat-media.css','utf8'),responsive=await readFile('src/styles/responsive.css','utf8');
  assert.ok(source.includes('const bottomActionsMessage=!p&&!m.deleted&&(!!m.checklist||/^(image|video)\\//.test(m.attachment?.mime||""))'));
  assert.ok(source.includes('<div className={cn("message-actions",bottomActionsMessage&&"bottom-side-actions")}>'));
- assert.ok(source.includes('<div className="message-footer">'));
+ assert.ok(source.includes('<div className="message-footer" hidden={!m.reactions.length}>'));
  assert.ok(!source.includes('photo-message-footer'));assert.ok(!source.includes('photo-reaction-button'));
  assert.ok(css.includes('.message.bottom-actions-row .message-content-grid > .bottom-side-actions {grid-row:1;align-self:end;'));
  assert.ok(!responsive.includes('.message-actions > .icon-button:nth-child(2)'));

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { CalendarPlus, ListChecks, Camera, FileText, Images, MapPin, Mic, Pause, Pencil, Play, Plus, Send, Smile, Video, X } from 'lucide-react';
 import { attachmentLabel } from './chatAttachmentLabels';
 import { createPortal } from 'react-dom';
@@ -284,11 +284,11 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     }
   }
 
-  function beginVoiceHold(event:PointerEvent<HTMLButtonElement>){
+  function beginVoiceHold(event:ReactPointerEvent<HTMLButtonElement>){
     if(!event.isPrimary||event.button!==0)return;
     suppressVoiceClick.current=false;
     if(recording!=='idle'||voiceBusy.current||holdGesture.current)return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     const gesture={id:event.pointerId,timer:0,started:false,released:false};
     holdGesture.current=gesture;
     gesture.timer=window.setTimeout(()=>{
@@ -297,7 +297,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       void toggleRecording(gesture);
     },250);
   }
-  function endVoiceHold(event:PointerEvent<HTMLButtonElement>,cancel=false){
+  function endVoiceHold(event:ReactPointerEvent<HTMLButtonElement>,cancel=false){
     const gesture=holdGesture.current;
     if(!gesture||gesture.id!==event.pointerId)return;
     window.clearTimeout(gesture.timer);holdGesture.current=null;
