@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject, type PointerEvent as ReactPointerEvent } from 'react';
-import { CalendarPlus, ListChecks, Camera, FileText, Images, MapPin, Mic, Pause, Pencil, Play, Plus, Send, Smile, Video, X } from 'lucide-react';
+import { ArrowUp, Trash2, CalendarPlus, ListChecks, Camera, FileText, Images, MapPin, Mic, Pause, Pencil, Play, Plus, Send, Smile, Video, X } from 'lucide-react';
 import { attachmentLabel } from './chatAttachmentLabels';
 import { createPortal } from 'react-dom';
 import { ChatAudioPlayer,mediaLabel } from './Media';
@@ -72,9 +72,10 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
   const voiceBusy=useRef(false);
   const [voiceProcessing,setVoiceProcessing]=useState(false);
   const finishRequested=useRef(false);
-  const holdGesture=useRef<{id:number;timer:number;started:boolean;released:boolean}|null>(null);
+  const holdGesture=useRef<{id:number;timer:number;started:boolean;released:boolean;startY:number}|null>(null);
   const suppressVoiceClick=useRef(false);
   const [holdingVoice,setHoldingVoice]=useState(false);
+  const [voiceDrag,setVoiceDrag]=useState(0);
   const [pausedAudio,setPausedAudio]=useState<string|null>(null);
   const pausedAudioRef=useRef<string|null>(null);
   function clearPausedAudio(){
@@ -289,7 +290,8 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     suppressVoiceClick.current=false;
     if(recording!=='idle'||voiceBusy.current||holdGesture.current)return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    const gesture={id:event.pointerId,timer:0,started:false,released:false};
+    const gesture={id:event.pointerId,timer:0,started:false,released:false,startY:event.clientY};
+    setVoiceDrag(0);
     holdGesture.current=gesture;
     gesture.timer=window.setTimeout(()=>{
       if(holdGesture.current!==gesture)return;
@@ -297,12 +299,20 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       void toggleRecording(gesture);
     },250);
   }
+  function moveVoiceHold(event:ReactPointerEvent<HTMLButtonElement>){
+    const gesture=holdGesture.current;
+    if(!gesture||gesture.id!==event.pointerId||!gesture.started)return;
+    const distance=Math.max(0,gesture.startY-event.clientY);
+    setVoiceDrag(Math.min(distance,88));
+    if(distance>=88)endVoiceHold(event,true);
+  }
   function endVoiceHold(event:ReactPointerEvent<HTMLButtonElement>,cancel=false){
     const gesture=holdGesture.current;
     if(!gesture||gesture.id!==event.pointerId)return;
     window.clearTimeout(gesture.timer);holdGesture.current=null;
     if(!gesture.started){if(cancel)suppressVoiceClick.current=true;return;}
-    gesture.released=true;setHoldingVoice(false);
+    gesture.released=true;setHoldingVoice(false);setVoiceDrag(0);
+    cancel=cancel||gesture.startY-event.clientY>=88;
     if(cancel){
       discardRecording.current=true;finishRequested.current=false;
       if(!voiceBusy.current)cancelRecording();
@@ -532,8 +542,8 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     {recording!=='idle' && <div className="flex w-full items-center gap-2 border border-destructive/40 bg-destructive/5 p-2 text-xs" role="status">
       <span className="size-2 animate-pulse rounded-full bg-destructive"/>
       <span className="flex-1">{recording==='paused'?(pt?'Gravação pausada':'Recording paused'):(pt?'Gravando áudio':'Recording audio')} · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,'0')}</span>
-      <button type="button" onClick={pauseRecording} disabled={voiceProcessing} className="grid size-9 place-items-center hover:bg-accent" aria-label={recording==='paused'?(pt?'Retomar gravação':'Resume recording'):(pt?'Pausar gravação':'Pause recording')}>{recording==='paused'?<Play className="size-4"/>:<Pause className="size-4"/>}</button>
-      <button type="button" onClick={cancelRecording} disabled={voiceProcessing} className="grid size-9 place-items-center hover:bg-accent" aria-label={pt?'Descartar áudio':'Discard audio'}><X className="size-4"/></button>
+      <button type="button" onClick={pauseRecording} disabled={voiceProcessing||holdingVoice} className="grid size-9 place-items-center hover:bg-accent" aria-label={recording==='paused'?(pt?'Retomar gravação':'Resume recording'):(pt?'Pausar gravação':'Pause recording')}>{recording==='paused'?<Play className="size-4"/>:<Pause className="size-4"/>}</button>
+      <button type="button" onClick={cancelRecording} disabled={voiceProcessing||holdingVoice} className="grid size-9 place-items-center hover:bg-accent" aria-label={pt?'Descartar áudio':'Discard audio'}><X className="size-4"/></button>
     </div>}
     {recording==='paused'&&pausedAudio&&<div className="w-full min-w-0" aria-label={pt?'Prévia do áudio pausado':'Paused audio preview'}><ChatAudioPlayer key={pausedAudio} src={pausedAudio}/></div>}
     {error && <p role="alert" className="w-full text-xs text-destructive">{error}</p>}
@@ -655,16 +665,26 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
         className="chat-send-touch grid size-11 lg:size-12 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <Send className="size-5"/>
       </button>
-      : <button type="button" onPointerDown={beginVoiceHold}
+      : <div className="relative shrink-0">
+        {holdingVoice&&<div className="pointer-events-none absolute bottom-full right-0 z-40 mb-2 flex items-end gap-2" aria-hidden="true">
+          <span className="mb-[76px] whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm">{pt?'Arraste para cancelar':'Slide up to cancel'}</span>
+          <div className="relative flex h-[124px] w-11 flex-col items-center rounded-full border border-border bg-popover py-1 shadow-sm">
+            <span className={cn('grid size-9 place-items-center rounded-full bg-destructive text-destructive-foreground motion-safe:transition-transform',voiceDrag>=60&&'scale-110')}><Trash2 className="size-4"/></span>
+            <ArrowUp className="mt-2 size-4 text-muted-foreground motion-safe:animate-bounce"/>
+            <span className="absolute bottom-1 grid size-9 place-items-center rounded-full bg-primary text-primary-foreground" style={{transform:'translateY(-'+Math.min(voiceDrag,80)+'px)'}}><Mic className="size-4"/></span>
+          </div>
+        </div>}
+        <button type="button" onPointerDown={beginVoiceHold}
+        onPointerMove={moveVoiceHold}
         onPointerUp={event=>endVoiceHold(event)}
         onPointerCancel={event=>endVoiceHold(event,true)}
         onLostPointerCapture={event=>endVoiceHold(event,true)}
         onContextMenu={event=>event.preventDefault()}
-        onClick={event=>{if(event.detail!==0&&suppressVoiceClick.current){suppressVoiceClick.current=false;return;}void toggleRecording();}}
+        onClick={()=>{if(suppressVoiceClick.current){suppressVoiceClick.current=false;return;}void toggleRecording();}}
         disabled={!holdingVoice&&(voiceProcessing || sending || sendingPhotos || editing || optimizing || (!!pending && recording==='idle') || pendingPhotos.length>0)}
         aria-label={recording!=='idle'?(pt?'Finalizar gravação':'Finish recording'):(pt?'Gravar áudio':'Record voice note')}
         className={cn('chat-send-touch touch-none select-none grid size-11 lg:size-12 shrink-0 place-items-center',recording!=='idle'?'bg-destructive text-destructive-foreground':'text-muted-foreground',sending && 'opacity-40')}>
         {voiceProcessing?<span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" role="status"/>:recording!=='idle'?<Send className="size-5"/>:<Mic className="size-5"/>}
-      </button>}
+      </button></div>}
   </form>;
 }
