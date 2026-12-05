@@ -1,4 +1,5 @@
 import {useEffect,useRef} from "react";
+import {isPwaWindow} from "./pwaInstall";
 
 type View="chats"|"calendar";
 type Route="groups"|"calendar"| `room:${string}`;
@@ -51,19 +52,27 @@ export function useAppNavigation(account:string,view:View,mobileChat:boolean,sel
 export function useMobileViewport(){
  useEffect(()=>{
   const viewport=window.visualViewport,root=document.documentElement;
+  const iphonePwa=/iPhone/i.test(navigator.userAgent)&&isPwaWindow();
+  root.toggleAttribute("data-peakboo-iphone-pwa",iphonePwa);
+  const clear=()=>{
+   root.style.removeProperty("--peakboo-visible-height");
+   root.style.removeProperty("--peakboo-visible-top");
+   root.removeAttribute("data-peakboo-keyboard-open");
+  };
   const update=()=>{
    if(!viewport||window.innerWidth>700||Math.abs(viewport.scale-1)>0.01){
-    root.style.removeProperty("--peakboo-visible-height");
-    root.style.removeProperty("--peakboo-visible-top");
+    clear();
     return;
    }
    root.style.setProperty("--peakboo-visible-height",`${viewport.height}px`);
    root.style.setProperty("--peakboo-visible-top",`${viewport.offsetTop}px`);
+   const layoutHeight=Math.max(window.innerHeight,root.clientHeight);
+   root.toggleAttribute("data-peakboo-keyboard-open",iphonePwa&&layoutHeight-viewport.height>120);
   };
   update();
   viewport?.addEventListener("resize",update);
   viewport?.addEventListener("scroll",update);
   window.addEventListener("resize",update);
-  return()=>{viewport?.removeEventListener("resize",update);viewport?.removeEventListener("scroll",update);window.removeEventListener("resize",update);root.style.removeProperty("--peakboo-visible-height");root.style.removeProperty("--peakboo-visible-top")};
+  return()=>{viewport?.removeEventListener("resize",update);viewport?.removeEventListener("scroll",update);window.removeEventListener("resize",update);clear();root.removeAttribute("data-peakboo-iphone-pwa")};
  },[]);
 }
