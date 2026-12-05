@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowUp, Trash2, CalendarPlus, ListChecks, Camera, FileText, Images, MapPin, Mic, Pause, Pencil, Play, Plus, Send, Smile, Video, X } from 'lucide-react';
+import { Trash2, CalendarPlus, ListChecks, Camera, FileText, Images, MapPin, Mic, Pause, Pencil, Play, Plus, Send, Smile, Video, X } from 'lucide-react';
 import { attachmentLabel } from './chatAttachmentLabels';
 import { createPortal } from 'react-dom';
 import { ChatAudioPlayer,mediaLabel } from './Media';
@@ -75,7 +75,8 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
   const holdGesture=useRef<{id:number;timer:number;started:boolean;released:boolean;startY:number}|null>(null);
   const suppressVoiceClick=useRef(false);
   const [holdingVoice,setHoldingVoice]=useState(false);
-  const [voiceDrag,setVoiceDrag]=useState(0);
+  const [voiceDrag,setVoiceDrag]=useState<'hidden'|'visible'|'targeted'>('hidden');
+  const voiceTrash=useRef<HTMLSpanElement>(null);
   const [pausedAudio,setPausedAudio]=useState<string|null>(null);
   const pausedAudioRef=useRef<string|null>(null);
   function clearPausedAudio(){
@@ -291,7 +292,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     if(recording!=='idle'||voiceBusy.current||holdGesture.current)return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const gesture={id:event.pointerId,timer:0,started:false,released:false,startY:event.clientY};
-    setVoiceDrag(0);
+    setVoiceDrag('hidden');
     holdGesture.current=gesture;
     gesture.timer=window.setTimeout(()=>{
       if(holdGesture.current!==gesture)return;
@@ -302,17 +303,27 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
   function moveVoiceHold(event:ReactPointerEvent<HTMLButtonElement>){
     const gesture=holdGesture.current;
     if(!gesture||gesture.id!==event.pointerId||!gesture.started)return;
-    const distance=Math.max(0,gesture.startY-event.clientY);
-    setVoiceDrag(Math.min(distance,88));
-    if(distance>=88)endVoiceHold(event,true);
+    if(gesture.startY-event.clientY<12){
+      setVoiceDrag('hidden');
+      return;
+    }
+    setVoiceDrag(overVoiceTrash(event)?'targeted':'visible');
+  }
+  function overVoiceTrash(event:ReactPointerEvent<HTMLButtonElement>){
+    const target=voiceTrash.current?.getBoundingClientRect();
+    if(!target)return false;
+    // Pointer capture keeps events on the microphone. Use screen coordinates for the drop.
+    const inset=10;
+    return event.clientX>=target.left-inset&&event.clientX<=target.right+inset&&
+      event.clientY>=target.top-inset&&event.clientY<=target.bottom+inset;
   }
   function endVoiceHold(event:ReactPointerEvent<HTMLButtonElement>,cancel=false){
     const gesture=holdGesture.current;
     if(!gesture||gesture.id!==event.pointerId)return;
     window.clearTimeout(gesture.timer);holdGesture.current=null;
     if(!gesture.started){if(cancel)suppressVoiceClick.current=true;return;}
-    gesture.released=true;setHoldingVoice(false);setVoiceDrag(0);
-    cancel=cancel||gesture.startY-event.clientY>=88;
+    cancel=cancel||(gesture.startY-event.clientY>=12&&overVoiceTrash(event));
+    gesture.released=true;setHoldingVoice(false);setVoiceDrag('hidden');
     if(cancel){
       discardRecording.current=true;finishRequested.current=false;
       if(!voiceBusy.current)cancelRecording();
@@ -666,20 +677,18 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
         <Send className="size-5"/>
       </button>
       : <div className="relative shrink-0">
-        {holdingVoice&&<div className="pointer-events-none absolute bottom-full right-0 z-40 mb-2 flex items-end gap-2" aria-hidden="true">
-          <span className="mb-[76px] whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm">{pt?'Arraste para cancelar':'Slide up to cancel'}</span>
-          <div className="relative flex h-[124px] w-11 flex-col items-center rounded-full border border-border bg-popover py-1 shadow-sm">
-            <span className={cn('grid size-9 place-items-center rounded-full bg-destructive text-destructive-foreground motion-safe:transition-transform',voiceDrag>=60&&'scale-110')}><Trash2 className="size-4"/></span>
-            <ArrowUp className="mt-2 size-4 text-muted-foreground motion-safe:animate-bounce"/>
-            <span className="absolute bottom-1 grid size-9 place-items-center rounded-full bg-primary text-primary-foreground" style={{transform:'translateY(-'+Math.min(voiceDrag,80)+'px)'}}><Mic className="size-4"/></span>
-          </div>
-        </div>}
+        {holdingVoice&&voiceDrag!=='hidden'&&<span ref={voiceTrash} data-voice-trash={voiceDrag}
+          title={pt?'Solte na lixeira para descartar':'Release over the trash to discard'}
+          className={cn('pointer-events-none absolute bottom-full right-0 z-40 mb-7 grid size-11 place-items-center rounded-lg border shadow-md motion-safe:transition-colors',
+            voiceDrag==='targeted'?'border-destructive bg-destructive text-destructive-foreground':'border-destructive/40 bg-popover text-destructive')}
+          aria-hidden="true"><Trash2 className="size-5"/></span>}
         <button type="button" onPointerDown={beginVoiceHold}
         onPointerMove={moveVoiceHold}
         onPointerUp={event=>endVoiceHold(event)}
         onPointerCancel={event=>endVoiceHold(event,true)}
         onLostPointerCapture={event=>endVoiceHold(event,true)}
         onContextMenu={event=>event.preventDefault()}
+        style={{touchAction:'none',WebkitTouchCallout:'none'}}
         onClick={()=>{if(suppressVoiceClick.current){suppressVoiceClick.current=false;return;}void toggleRecording();}}
         disabled={!holdingVoice&&(voiceProcessing || sending || sendingPhotos || editing || optimizing || (!!pending && recording==='idle') || pendingPhotos.length>0)}
         aria-label={recording!=='idle'?(pt?'Finalizar gravação':'Finish recording'):(pt?'Gravar áudio':'Record voice note')}
