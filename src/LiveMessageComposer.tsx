@@ -688,6 +688,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
         onPointerCancel={event=>endVoiceHold(event,true)}
         onLostPointerCapture={event=>endVoiceHold(event,true)}
         onContextMenu={event=>event.preventDefault()}
+        style={{touchAction:'none',WebkitTouchCallout:'none'}}
         onClick={()=>{if(suppressVoiceClick.current){suppressVoiceClick.current=false;return;}void toggleRecording();}}
         disabled={!holdingVoice&&(voiceProcessing || sending || sendingPhotos || editing || optimizing || (!!pending && recording==='idle') || pendingPhotos.length>0)}
         aria-label={recording!=='idle'?(pt?'Finalizar gravação':'Finish recording'):(pt?'Gravar áudio':'Record voice note')}
