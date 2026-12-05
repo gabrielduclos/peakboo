@@ -692,7 +692,8 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
         onClick={()=>{if(suppressVoiceClick.current){suppressVoiceClick.current=false;return;}void toggleRecording();}}
         disabled={!holdingVoice&&(voiceProcessing || sending || sendingPhotos || editing || optimizing || (!!pending && recording==='idle') || pendingPhotos.length>0)}
         aria-label={recording!=='idle'?(pt?'Finalizar gravação':'Finish recording'):(pt?'Gravar áudio':'Record voice note')}
-        className={cn('chat-send-touch touch-none select-none grid size-11 lg:size-12 shrink-0 place-items-center',recording!=='idle'?'bg-destructive text-destructive-foreground':'text-muted-foreground',sending && 'opacity-40')}>
+        className={cn('chat-send-touch relative touch-none select-none grid size-11 lg:size-12 shrink-0 place-items-center',recording!=='idle'?'bg-destructive text-destructive-foreground':'text-muted-foreground',sending && 'opacity-40')}>
+        <span className="voice-button-hit-area" aria-hidden="true"/>
         {voiceProcessing?<span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" role="status"/>:recording!=='idle'?<Send className="size-5"/>:<Mic className="size-5"/>}
       </button></div>}
   </form>;
