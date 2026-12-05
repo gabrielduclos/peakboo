@@ -5,6 +5,52 @@ for(const key of ['window','document','navigator','HTMLElement','Element','Node'
 const {createElement,act}=await import('react');const {createRoot}=await import('react-dom/client');const dir=await mkdtemp(process.cwd()+'/.ui-test-');
 async function mount(entry){const out=dir+'/'+entry.split('/').at(-1)+'.mjs';await build({entryPoints:[entry],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});const {default:App}=await import(pathToFileURL(out));const root=createRoot(document.getElementById('root'));await act(async()=>{root.render(createElement(App));await new Promise(r=>setTimeout(r,0))});return root;}
 try{
+ await test('voice hold reveals a reversible trash target only on upward drag',async()=>{
+ const out=dir+'/voice-composer.mjs';
+ await build({entryPoints:['src/LiveMessageComposer.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
+ const {LiveMessageComposer}=await import(pathToFileURL(out));
+ const root=createRoot(document.getElementById('root'));
+ const oldMedia=Object.getOwnPropertyDescriptor(navigator,'mediaDevices');
+ const oldRecorder=Object.getOwnPropertyDescriptor(globalThis,'MediaRecorder');
+ const sent=[];let active=0;
+ class FakeRecorder{
+  static isTypeSupported(){return true}
+  state='inactive';mimeType='audio/mp4';
+  start(){this.state='recording';active++}
+  stop(){this.state='inactive';active--;this.ondataavailable({data:new Blob(['voice'])});void this.onstop()}
+ }
+ Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
+ Object.defineProperty(globalThis,'MediaRecorder',{configurable:true,value:FakeRecorder});
+ const mic=()=>document.querySelector('[aria-label="Gravar áudio"],[aria-label="Finalizar gravação"]');
+ const trash=()=>document.querySelector('[data-voice-trash]');
+ const fire=async(type,y=600,x=355)=>act(async()=>{
+  const e=new dom.window.MouseEvent(type,{bubbles:true,clientY:y,clientX:x,button:0,detail:type==='click'?1:0});
+  Object.defineProperties(e,{pointerId:{value:1},isPrimary:{value:true}});
+  mic().dispatchEvent(e);
+ });
+ const hold=async()=>{await fire('pointerdown');await act(async()=>new Promise(r=>setTimeout(r,275)));assert.equal(active,1);assert.equal(trash(),null)};
+ try{
+  await act(async()=>root.render(createElement(LiveMessageComposer,{value:'',onChange(){},onSubmit(){},onAttach:async file=>{sent.push(file)},onShareLocation:async()=>{},sending:false,locale:'pt-BR',textareaRef:{current:null}})));
+  await hold();
+  await fire('pointermove',585);assert.equal(trash()?.dataset.voiceTrash,'visible');
+  trash().getBoundingClientRect=()=>({left:332,right:376,top:505,bottom:549});
+  await fire('pointermove',525);assert.equal(trash()?.dataset.voiceTrash,'targeted');assert.equal(active,1);
+  await fire('pointerup',525);await fire('click',525);assert.equal(active,0);assert.equal(sent.length,0);assert.equal(trash(),null);
+
+  await hold();await fire('pointerup');await fire('click');assert.equal(active,0);assert.equal(sent.length,1);
+  await hold();await fire('pointermove',580);assert.ok(trash());await fire('pointermove',598);assert.equal(trash(),null);
+  await fire('pointerup',598);await fire('click');assert.equal(sent.length,2);
+
+  await hold();await fire('pointercancel');assert.equal(active,0);assert.equal(sent.length,2);
+  await fire('pointerdown');await fire('pointerup');await fire('click');assert.equal(active,1);
+  assert.ok(document.querySelector('[aria-label="Pausar gravação"]'));assert.equal(trash(),null);assert.equal(sent.length,2);
+  await act(async()=>document.querySelector('[aria-label="Descartar áudio"]').click());assert.equal(active,0);
+ }finally{
+  await act(async()=>root.unmount());
+  if(oldMedia)Object.defineProperty(navigator,'mediaDevices',oldMedia);else delete navigator.mediaDevices;
+  if(oldRecorder)Object.defineProperty(globalThis,'MediaRecorder',oldRecorder);else delete globalThis.MediaRecorder;
+ }
+ });
  await test('shared checklist supports completing items and reports progress',async()=>{
  const out=dir+'/shared-list.mjs';await build({entryPoints:['src/features/chat/SharedChecklist.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
  const {SharedChecklist}=await import(pathToFileURL(out));const root=createRoot(document.getElementById('root'));
