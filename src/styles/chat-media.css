@@ -162,3 +162,13 @@
 .chat-history .message.grouped {margin-top:0;}
 
 .message-bubble > .message-edited-label {display:block;margin-top:4px;text-align:right;font-size:10px;line-height:1.3;color:inherit;opacity:.8;white-space:nowrap;}
+
+/* Extend into the row gap and outer composer padding, not adjacent controls. */
+.voice-button-hit-area{display:none}
+@media (any-pointer: coarse){
+  .chat-send-touch:enabled > .voice-button-hit-area{
+    display:block;
+    position:absolute;
+    inset:-4px -8px -8px -4px;
+  }
+}

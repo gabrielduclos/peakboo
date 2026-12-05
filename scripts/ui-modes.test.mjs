@@ -23,15 +23,17 @@ try{
  Object.defineProperty(globalThis,'MediaRecorder',{configurable:true,value:FakeRecorder});
  const mic=()=>document.querySelector('[aria-label="Gravar áudio"],[aria-label="Finalizar gravação"]');
  const trash=()=>document.querySelector('[data-voice-trash]');
- const fire=async(type,y=600,x=355)=>act(async()=>{
+ const hitArea=()=>mic().querySelector('.voice-button-hit-area');
+ const fire=async(type,y=600,x=355,target=mic())=>act(async()=>{
   const e=new dom.window.MouseEvent(type,{bubbles:true,clientY:y,clientX:x,button:0,detail:type==='click'?1:0});
   Object.defineProperties(e,{pointerId:{value:1},isPrimary:{value:true}});
-  mic().dispatchEvent(e);
+  target.dispatchEvent(e);
  });
- const hold=async()=>{await fire('pointerdown');await act(async()=>new Promise(r=>setTimeout(r,275)));assert.equal(active,1);assert.equal(trash(),null)};
+ const hold=async(target)=>{await fire('pointerdown',600,355,target);await act(async()=>new Promise(r=>setTimeout(r,275)));assert.equal(active,1);assert.equal(trash(),null)};
  try{
   await act(async()=>root.render(createElement(LiveMessageComposer,{value:'',onChange(){},onSubmit(){},onAttach:async file=>{sent.push(file)},onShareLocation:async()=>{},sending:false,locale:'pt-BR',textareaRef:{current:null}})));
-  await hold();
+  assert.equal(hitArea()?.getAttribute('aria-hidden'),'true');
+  await hold(hitArea());
   await fire('pointermove',585);assert.equal(trash()?.dataset.voiceTrash,'visible');
   trash().getBoundingClientRect=()=>({left:332,right:376,top:505,bottom:549});
   await fire('pointermove',525);assert.equal(trash()?.dataset.voiceTrash,'targeted');assert.equal(active,1);
@@ -42,7 +44,7 @@ try{
   await fire('pointerup',598);await fire('click');assert.equal(sent.length,2);
 
   await hold();await fire('pointercancel');assert.equal(active,0);assert.equal(sent.length,2);
-  await fire('pointerdown');await fire('pointerup');await fire('click');assert.equal(active,1);
+  await fire('pointerdown',600,355,hitArea());await fire('pointerup');await fire('click',600,355,hitArea());assert.equal(active,1);
   assert.ok(document.querySelector('[aria-label="Pausar gravação"]'));assert.equal(trash(),null);assert.equal(sent.length,2);
   await act(async()=>document.querySelector('[aria-label="Descartar áudio"]').click());assert.equal(active,0);
  }finally{
