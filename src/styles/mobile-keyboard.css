@@ -5,3 +5,13 @@
  .app-shell.chat-open .chat-header{flex-shrink:0;position:relative;z-index:2}
  .app-shell.chat-open .peakboo-composer{flex-shrink:0}
 }
+
+/* Give the installed iPhone app room above the Home indicator, not above the keyboard. */
+@media(max-width:700px){
+ html[data-peakboo-iphone-pwa] .app-shell.chat-open .peakboo-composer{
+  padding-bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 10px));
+ }
+ html[data-peakboo-iphone-pwa][data-peakboo-keyboard-open] .app-shell.chat-open .peakboo-composer{
+  padding-bottom:8px;
+ }
+}

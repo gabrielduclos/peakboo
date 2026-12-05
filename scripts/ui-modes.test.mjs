@@ -149,7 +149,10 @@ try{
  await test('mobile history restores the previous internal page and visual viewport tracks the keyboard',async()=>{
  const out=dir+'/app-navigation.mjs';await build({entryPoints:['src/appNavigation.ts'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external'});
  const {useAppNavigation,useMobileViewport}=await import(pathToFileURL(out));const {useState}=await import('react');
- const originalWidth=window.innerWidth,originalViewport=Object.getOwnPropertyDescriptor(window,'visualViewport');
+ const originalWidth=window.innerWidth,originalHeight=window.innerHeight,originalViewport=Object.getOwnPropertyDescriptor(window,'visualViewport');
+ const originalAgent=Object.getOwnPropertyDescriptor(navigator,'userAgent'),originalMatch=window.matchMedia;
+ Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone)',configurable:true});
+ window.matchMedia=query=>({matches:query==='(display-mode: standalone)'});window.innerHeight=740;
  const viewport=new dom.window.EventTarget();Object.assign(viewport,{height:740,offsetTop:0,scale:1});
  Object.defineProperty(window,'visualViewport',{value:viewport,configurable:true});window.innerWidth=390;
  const root=createRoot(document.getElementById('root'));let navigate;
@@ -161,6 +164,8 @@ try{
  try{
  await act(async()=>root.render(createElement(Harness)));
  assert.equal(document.querySelector('#route').textContent,'groups');
+ assert.ok(document.documentElement.hasAttribute('data-peakboo-iphone-pwa'));
+ assert.ok(!document.documentElement.hasAttribute('data-peakboo-keyboard-open'));
  await act(async()=>navigate('room'));assert.equal(history.state.peakbooNavigation.route,'room:room-a');
  await act(async()=>navigate('calendar'));assert.equal(history.state.peakbooNavigation.route,'calendar');
  await back();assert.equal(document.querySelector('#route').textContent,'room-a');
@@ -168,8 +173,16 @@ try{
  viewport.height=410;viewport.offsetTop=12;viewport.dispatchEvent(new Event('resize'));
  assert.equal(document.documentElement.style.getPropertyValue('--peakboo-visible-height'),'410px');
  assert.equal(document.documentElement.style.getPropertyValue('--peakboo-visible-top'),'12px');
+ assert.ok(document.documentElement.hasAttribute('data-peakboo-keyboard-open'));
+ viewport.height=740;viewport.offsetTop=0;viewport.dispatchEvent(new Event('resize'));
+ assert.ok(!document.documentElement.hasAttribute('data-peakboo-keyboard-open'));
  viewport.scale=2;viewport.dispatchEvent(new Event('resize'));assert.equal(document.documentElement.style.getPropertyValue('--peakboo-visible-height'),'');
- }finally{await act(async()=>root.unmount());window.innerWidth=originalWidth;if(originalViewport)Object.defineProperty(window,'visualViewport',originalViewport);else delete window.visualViewport}
+ }finally{
+ await act(async()=>root.unmount());window.innerWidth=originalWidth;window.innerHeight=originalHeight;window.matchMedia=originalMatch;
+ if(originalAgent)Object.defineProperty(navigator,'userAgent',originalAgent);else delete navigator.userAgent;
+ if(originalViewport)Object.defineProperty(window,'visualViewport',originalViewport);else delete window.visualViewport;
+ }
+ assert.ok(!document.documentElement.hasAttribute('data-peakboo-iphone-pwa'));
  });
  await test('reaction replacement is idempotent and preserves other users',async()=>{
  const out=dir+'/reaction.mjs';await build({entryPoints:['src/realtime.ts'],outfile:out,bundle:true,platform:'browser',format:'esm'});const {applyReaction}=await import(pathToFileURL(out));
