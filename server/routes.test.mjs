@@ -32,6 +32,8 @@ test("domain registration preserves route order and room access middleware",()=>
  "use /api","get /api/live","get /api/bootstrap","post /api/notifications/state",
  "post /api/rooms","delete /api/rooms/:room","post /api/join",
  "get /api/rooms/:room/messages","post /api/rooms/:room/read","get /api/rooms/:room/members",
+ "put /api/rooms/:room/members/:user/role","delete /api/rooms/:room/members/:user",
+ "get /api/rooms/:room/removed-members","delete /api/rooms/:room/removed-members/:user",
  "post /api/rooms/:room/messages","put /api/rooms/:room/messages/:message","delete /api/rooms/:room/messages/:message",
  "post /api/rooms/:room/messages/:message/pin","post /api/rooms/:room/messages/:message/report","post /api/rooms/:room/messages/:message/reaction",
  "post /api/rooms/:room/events","put /api/rooms/:room/events/:event","post /api/rooms/:room/events/:event/rsvp","delete /api/rooms/:room/events/:event",

@@ -20,11 +20,11 @@ export function createMemberMiddleware(pool){
 async function member(req, res, next) {
   try {
     if (
-      Object.values(req.params).some(
-        (id) =>
-          !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(
-            id,
-          ),
+      Object.entries(req.params).some(
+        ([name,id]) => name === "user"
+          // Better Auth account IDs are opaque text, unlike room/message IDs.
+          ? typeof id !== "string" || id.length < 1 || id.length > 128 || /[\u0000-\u001f\u007f]/.test(id)
+          : !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id),
       )
     )
       return jsonError(res, 404, "NOT_FOUND");

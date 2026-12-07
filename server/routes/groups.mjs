@@ -2,6 +2,37 @@ import {randomUUID,randomBytes} from "node:crypto";
 import {roomInput} from "../validation.mjs";
 import {r2,drainR2Deletes} from "../r2.mjs";
 
+async function inTransaction(pool, action) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const result = await action(c);
+    await c.query("COMMIT");
+    return result;
+  } catch (error) {
+    await c.query("ROLLBACK");
+    throw error;
+  } finally { c.release(); }
+}
+
+async function roomAuthority(c, roomId, userId) {
+  // Always acquire the room lock before checking roles or changing membership.
+  // Joining by invite takes the same lock so it cannot race account removal.
+  const room = (await c.query(
+    "SELECT owner_id FROM rooms WHERE id=$1 AND kind='group' FOR UPDATE", [roomId],
+  )).rows[0];
+  if (!room) return null;
+  const membership = (await c.query(
+    "SELECT role FROM members WHERE room_id=$1 AND user_id=$2", [roomId,userId],
+  )).rows[0];
+  if (!membership) return null;
+  return {role:room.owner_id === userId ? "owner" : membership.role, ownerId:room.owner_id};
+}
+
+function publishMembers(publish,roomId) {
+  return publish(roomId,{membersChanged:true}).catch(() => console.error("Membership update could not be broadcast"));
+}
+
 export function registerGroups(app,{pool,member,jsonError,publish,push,live}){
 app.post("/api/rooms", async (req, res) => {
   const data = roomInput.safeParse(req.body);
@@ -61,25 +92,35 @@ app.delete("/api/rooms/:room", member, async (req, res) => {
   res.json({ ok: true });
 });
 app.post("/api/join", async (req, res) => {
-  if (typeof req.body.code !== "string" || req.body.code.length > 100)
+  const code = req.body?.code;
+  if (typeof code !== "string" || code.length > 100)
     return jsonError(res, 400, "INVALID_INPUT");
-  const room = (
-    await pool.query("SELECT id FROM rooms WHERE invite_code=$1 AND kind='group'", [
-      req.body.code,
-    ])
-  ).rows[0];
-  if (!room) return jsonError(res, 404, "INVITE_NOT_FOUND");
-  await pool.query(
-    "INSERT INTO members(room_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
-    [room.id, req.user.id],
-  );
-  await publish(room.id);
-  push.reschedule();
-  res.json({ id: room.id });
+  const joined = await inTransaction(pool, async c => {
+    const room = (await c.query(
+      "SELECT id FROM rooms WHERE invite_code=$1 AND kind='group' FOR UPDATE", [code],
+    )).rows[0];
+    if (!room) return {status:404,error:"INVITE_NOT_FOUND"};
+    const removed = await c.query(
+      "SELECT 1 FROM removed_room_members WHERE room_id=$1 AND user_id=$2",
+      [room.id, req.user.id],
+    );
+    if (removed.rowCount) return {status:403,error:"MEMBERSHIP_REMOVED"};
+    const inserted = await c.query(
+      "INSERT INTO members(room_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
+      [room.id, req.user.id],
+    );
+    return {id:room.id, changed:!!inserted.rowCount};
+  });
+  if (joined.error) return jsonError(res, joined.status, joined.error);
+  if (joined.changed) {
+    await publishMembers(publish,joined.id);
+    push.reschedule();
+  }
+  res.json({ id: joined.id });
 });
 }
 
-export function registerGroupMembership(app,{pool,member,notifyAccount}){
+export function registerGroupMembership(app,{pool,member,jsonError,notifyAccount,publish,push}){
 app.post("/api/rooms/:room/read", member, async (req, res) => {
   const changed=await pool.query(
     `UPDATE members m SET last_read_at=now() WHERE m.room_id=$1 AND m.user_id=$2
@@ -110,10 +151,88 @@ app.get("/api/rooms/:room/members", member, async (req, res) =>
   res.json({
     members: (
       await pool.query(
-        'SELECT u.id,u.name,u.image FROM members m JOIN "user" u ON u.id=m.user_id WHERE m.room_id=$1 ORDER BY m.joined_at',
+        `SELECT u.id,u.name,u.image,CASE WHEN m.user_id=r.owner_id THEN 'owner' ELSE m.role END AS role
+          FROM members m JOIN rooms r ON r.id=m.room_id JOIN "user" u ON u.id=m.user_id
+          WHERE m.room_id=$1 ORDER BY m.joined_at`,
         [req.params.room],
       )
     ).rows,
   }),
 );
+app.put("/api/rooms/:room/members/:user/role", member, async (req,res) => {
+  const role = req.body?.role;
+  if (role !== "member" && role !== "moderator") return jsonError(res,400,"INVALID_INPUT");
+  const roomId = req.params.room, targetId = req.params.user;
+  const result = await inTransaction(pool, async c => {
+    const authority = await roomAuthority(c,roomId,req.user.id);
+    if (!authority) return {status:404,error:"NOT_FOUND"};
+    if (authority.role !== "owner" || targetId === authority.ownerId)
+      return {status:403,error:"FORBIDDEN"};
+    const target = (await c.query(
+      "SELECT role FROM members WHERE room_id=$1 AND user_id=$2", [roomId,targetId],
+    )).rows[0];
+    if (!target) return {status:404,error:"NOT_FOUND"};
+    if (target.role !== role) await c.query(
+      "UPDATE members SET role=$3 WHERE room_id=$1 AND user_id=$2", [roomId,targetId,role],
+    );
+    return {changed:target.role !== role};
+  });
+  if (result.error) return jsonError(res,result.status,result.error);
+  if (result.changed) await publishMembers(publish,roomId);
+  res.json({ok:true});
+});
+app.delete("/api/rooms/:room/members/:user", member, async (req,res) => {
+  const roomId = req.params.room, targetId = req.params.user;
+  const result = await inTransaction(pool, async c => {
+    const authority = await roomAuthority(c,roomId,req.user.id);
+    if (!authority) return {status:404,error:"NOT_FOUND"};
+    if (authority.role === "member" || targetId === req.user.id || targetId === authority.ownerId)
+      return {status:403,error:"FORBIDDEN"};
+    const target = (await c.query(
+      "SELECT role FROM members WHERE room_id=$1 AND user_id=$2", [roomId,targetId],
+    )).rows[0];
+    if (!target) return {status:404,error:"NOT_FOUND"};
+    if (authority.role === "moderator" && target.role !== "member")
+      return {status:403,error:"FORBIDDEN"};
+    // Removing membership leaves messages and files intact; the tombstone
+    // stops the old shared invite from silently restoring access.
+    await c.query(
+      "INSERT INTO removed_room_members(room_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
+      [roomId,targetId],
+    );
+    await c.query("DELETE FROM members WHERE room_id=$1 AND user_id=$2", [roomId,targetId]);
+    return {};
+  });
+  if (result.error) return jsonError(res,result.status,result.error);
+  notifyAccount(targetId,{removedRoomId:roomId});
+  await publishMembers(publish,roomId);
+  push.reschedule();
+  res.json({ok:true});
+});
+app.get("/api/rooms/:room/removed-members", member, async (req,res) => {
+  if (req.room.owner_id !== req.user.id) return jsonError(res,403,"FORBIDDEN");
+  const {rows} = await pool.query(
+    `SELECT u.id,u.name,u.image FROM removed_room_members removed
+     JOIN "user" u ON u.id=removed.user_id WHERE removed.room_id=$1
+     ORDER BY removed.removed_at DESC, removed.user_id`,
+    [req.params.room],
+  );
+  res.json({members:rows});
+});
+app.delete("/api/rooms/:room/removed-members/:user", member, async (req,res) => {
+  const roomId = req.params.room;
+  const result = await inTransaction(pool, async c => {
+    const authority = await roomAuthority(c,roomId,req.user.id);
+    if (!authority) return {status:404,error:"NOT_FOUND"};
+    if (authority.role !== "owner") return {status:403,error:"FORBIDDEN"};
+    const removed = await c.query(
+      "DELETE FROM removed_room_members WHERE room_id=$1 AND user_id=$2",
+      [roomId,req.params.user],
+    );
+    return {changed:!!removed.rowCount};
+  });
+  if (result.error) return jsonError(res,result.status,result.error);
+  if (result.changed) await publishMembers(publish,roomId);
+  res.json({ok:true});
+});
 }

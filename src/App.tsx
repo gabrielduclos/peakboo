@@ -6,6 +6,7 @@ import {ChatPanel} from "./features/chat/ChatPanel";
 import {EventFormDialog} from "./features/calendar/EventFormDialog";
 import {CalendarPage,EventCard,MiniCalendar} from "./features/calendar/CalendarViews";
 import {GroupsPanel} from "./features/groups/GroupsPanel";
+import {GroupMembersDialog} from "./features/groups/GroupMembersDialog";
 import {useAppNavigation,useMobileViewport} from "./appNavigation";
 import {ReplyReference,replySnapshot} from "./ReplyReference";
 import {ProfileEditor,ProfileDialog,type ProfileTarget} from "./Social";
@@ -177,13 +178,10 @@ export default function App() {
   const [calendarDate, setCalendarDate] = useState(new Date());
   const [calendarMode, setCalendarMode] = useState("month");
   const [hiddenCalendars, setHiddenCalendars] = useState<string[]>([]);
-  const [members, setMembers] = useState<
-    {
-      id: string;
-      name: string;
-      image?: string | null;
-    }[]
-  >([]);
+  const [membersRoomId, setMembersRoomId] = useState<string | null>(null);
+  const [membersRevision, setMembersRevision] = useState(0);
+  const roomAccessEpoch = useRef(0);
+  const revokedRooms = useRef(new Set<string>());
   const [pendingInvite, setPendingInvite] = useState(
     () => new URLSearchParams(location.hash.slice(1)).get("invite") || "",
   );
@@ -201,6 +199,7 @@ export default function App() {
   const signedOutRef = useRef(!getToken());
   signedOutRef.current = !getToken();
   const room = boot.rooms.find((r) => r.id === selected);
+  const membersRoom = boot.rooms.find(r => r.id === membersRoomId);
   useMobileViewport();
   useAppNavigation(boot.user.id,view,mobileChat&&!!room,selected,boot.rooms.map(r=>r.id),setView,setMobileChat,setSelected);
   const events = boot.events
@@ -242,6 +241,7 @@ export default function App() {
   const errorText = (e: unknown) => {
     const k = e instanceof Error ? e.message : "";
     if(k==="STORAGE_FULL")return lang==="pt"?"Seu espaço para arquivos está cheio.":"Your file storage is full.";
+    if(k==="MEMBERSHIP_REMOVED")return lang==="pt"?"Seu acesso foi removido. O criador do grupo pode liberar um novo convite.":"Your access was removed. The group creator can allow a new invitation.";
     const codes: Record<string, string> = {
       UNAUTHORIZED: "sessionExpired",
       NETWORK_ERROR: "networkError",
@@ -285,8 +285,8 @@ export default function App() {
   const fetchMessages = useCallback(async (id: string, refreshOlderLists=false) => {
     const session=getToken();
     const data = await request("/api/rooms/" + id + "/messages");
-    if (!signedOutRef.current)
-      setMessages((m) => ({
+    if(signedOutRef.current||session!==getToken()||revokedRooms.current.has(id))return;
+    setMessages((m) => ({
         ...m,
         [id]: [
           ...(m[id] || []).filter(
@@ -304,7 +304,7 @@ export default function App() {
       const ids=(listHistoryRef.current[id]||[]).filter(m=>!freshIds.has(m.id)&&!m.deleted&&!m.pendingStatus&&(m.checklist||(!m.eventId&&!m.attachment&&suggestChecklist(m.text)))).map(m=>m.id);
       for(let i=0;i<ids.length;i+=100){
         const result=await request("/api/rooms/"+id+"/lists/refresh","POST",{ids:ids.slice(i,i+100)});
-        if(session!==getToken())return;
+        if(session!==getToken()||revokedRooms.current.has(id))return;
         for(const entry of result.lists){if(entry.checklist)commitList(id,entry.id,entry.checklist);else if(entry.deleted){
           const remove=(m:Message)=>m.id===entry.id?{...m,deleted:true,text:"",checklist:null,pinned:false}:m;
           setMessages(old=>({...old,[id]:(old[id]||[]).map(remove)}));if(selectedRef.current===id)setFiltered(old=>old.map(remove));
@@ -313,9 +313,12 @@ export default function App() {
     }
   }, []);
   const refresh = useCallback(async () => {
+    const epoch=roomAccessEpoch.current;
     const data: Boot = await request("/api/bootstrap");
+    if(epoch!==roomAccessEpoch.current)return;
     data.rooms=data.rooms.filter(r=>r.kind!=='direct');
     const groupIds=new Set(data.rooms.map(r=>r.id));
+    for(const id of groupIds)revokedRooms.current.delete(id);
     data.events=data.events.filter(e=>groupIds.has(e.roomId));
     if (signedOutRef.current) return;
     pruneRoomPins(data.user.id,data.rooms.map(r=>r.id));
@@ -430,8 +433,16 @@ export default function App() {
     };
     const sync=(event?:LiveChange)=>{
       if(stopped)return;
-      if(event?.deletedRoomId)removeRoomLocally(event.deletedRoomId);
-      if(event?.notificationStateChanged)previewDirty=true;
+      if(event?.deletedRoomId||event?.removedRoomId){
+        removeRoomLocally(event.removedRoomId||event.deletedRoomId!);
+        full=true;
+      }
+      if(event?.roomId&&revokedRooms.current.has(event.roomId)&&!event.removedRoomId&&!event.deletedRoomId)return;
+      if(event?.membersChanged){
+        setMembersRevision(v=>v+1);
+        previewDirty=true;
+      }
+      else if(event?.notificationStateChanged)previewDirty=true;
       else if(event?.listChange&&event.roomId){commitList(event.roomId,event.listChange.messageId,event.listChange.checklist,event.listChange.deleted);if(!event.listChange.previewChanged)return;previewDirty=true;}
       else if(event?.reaction&&event.roomId){commitReaction(event.roomId,event.reaction);previewDirty=true;dirty.add(event.roomId);}
       else if(event?.roomId)dirty.add(event.roomId);else full=true;
@@ -613,11 +624,17 @@ export default function App() {
     setChatFilter(emptyFilter);setChatQuery('');optimistic.add(m);setText('');setReplying(null);setFailed(null);setEmojiOpen(false);void deliverPending(m);
   }
   function removeRoomLocally(id:string) {
+    roomAccessEpoch.current++;
+    revokedRooms.current.add(id);
     clearRoomPins(boot.user.id,id);
+    void closeReadRoomPush([id]).catch(()=>{});
+    setMembersRoomId(old=>old===id?null:old);
+    setActiveEvent(old=>old?.roomId===id?null:old);
+    setFailed(old=>old?.roomId===id?null:old);
     setMessages(old=>{const next={...old};delete next[id];return next});
     setBoot(old=>({...old,rooms:old.rooms.filter(r=>r.id!==id),events:old.events.filter(e=>e.roomId!==id)}));
     setHasMore(old=>{const next={...old};delete next[id];return next});
-    if(selectedRef.current===id){selectedRef.current=null;setSelected(null);setMobileChat(false);setReplying(null);setEditing(null);setText('');setGalleryId(null);}
+    if(selectedRef.current===id){selectedRef.current=null;setSelected(null);setMobileChat(false);setReplying(null);setEditing(null);setText('');setGalleryId(null);setFiltered([]);setModal(old=>old==='members'||old==='invite'?null:old);}
     setDeleteTarget(old=>old?.id===id?null:old);
   }
   async function deleteGroup() {
@@ -677,7 +694,7 @@ export default function App() {
     const roomId=selected,userId=boot.user.id,key=m.id;
     if(pendingReactionRef.current[key])return;
     const change={messageId:m.id,userId,emoji,active:!m.reactions.some(r=>r.userId===userId&&r.emoji===emoji)};
-    
+
     pendingReactionRef.current={...pendingReactionRef.current,[key]:change};setPendingReactions(pendingReactionRef.current);
     try{
       const data=await request("/api/rooms/"+roomId+"/messages/"+m.id+"/reaction","POST",{emoji,active:change.active});
@@ -821,19 +838,10 @@ export default function App() {
       setFormError(t("error"));
     }
   }
-  async function showMembers() {
-    openModal("members");
+  function showMembers() {
     if (!selected) return;
-    setBusy("members");
-    try {
-      setMembers(
-        (await request("/api/rooms/" + selected + "/members")).members,
-      );
-    } catch (e) {
-      setFormError(errorText(e));
-    } finally {
-      setBusy(null);
-    }
+    setMembersRoomId(selected);
+    openModal("members");
   }
   const [replyJump,setReplyJump]=useState<{room:string;id:string}|null>(null);
   useEffect(()=>{
@@ -1237,7 +1245,7 @@ export default function App() {
       <EventFormDialog open={modal==="event"} onClose={()=>setModal(null)} t={t} editPlan={editPlan} selected={selected} rooms={boot.rooms} eventTitle={eventTitle} setEventTitle={setEventTitle} eventDay={eventDay} setEventDay={setEventDay} eventColor={eventColor} setEventColor={setEventColor} formError={formError} busy={busy} saveEvent={saveEvent}/>
 
       <Modal
-        open={modal === "detail"}
+        open={modal === "detail" && !!activeEvent && boot.rooms.some(r=>r.id===activeEvent.roomId)}
         onOpenChange={(v) => !v && setModal(null)}
         title={t("eventDetails")}
         closeLabel={t("close")}
@@ -1386,38 +1394,10 @@ export default function App() {
         </div>
       </Modal>
 
-      <Modal
-        open={modal === "members"}
-        onOpenChange={(v) => !v && setModal(null)}
-        title={t("memberTitle")}
-        description={room?.name}
-        closeLabel={t("close")}
-      >
-        <div className="member-list">
-          {busy === "members" ? (
-            <LoaderCircle className="spin" />
-          ) : (
-            members.map((m, i) => (
-              <div key={m.id}>
-                <Avatar image={m.image} name={displayName(m.name)} color={COLORS[i % 5]} />
-                <button type="button" className="profile-name-link" onClick={()=>openProfile(m)}>
-                  {displayName(m.name)}
-                  {m.id === boot.user.id && <small> · {t("me")}</small>}
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-        <Button className="full-width" variant="outline" onClick={invite}>
-          <Plus size={16} />
-          {t("invite")}
-        </Button>
-        {formError && (
-          <p role="alert" className="form-error">
-            {formError}
-          </p>
-        )}
-      </Modal>
+      {modal==="members" && membersRoom && <GroupMembersDialog key={membersRoom.id} roomId={membersRoom.id}
+        name={membersRoom.name} userId={boot.user.id} owner={membersRoom.ownerId===boot.user.id} lang={lang==="pt"?"pt":"en"}
+        revision={membersRevision} onClose={()=>setModal(null)} onProfile={openProfile} onInvite={invite}
+        onChanged={()=>{void refresh().catch(()=>{});}} errorText={errorText}/>}
 
       {modal==="profile"&&boot.user.id&&profileTarget&&<ProfileDialog key={boot.user.id+":"+profileTarget.id} target={profileTarget} lang={lang} load={async()=> (await request("/api/profiles/"+encodeURIComponent(profileTarget.id))).profile} onClose={()=>setModal(null)}/>}
       <AuthDialog open={modal==="auth"||!getToken()} required={!getToken()} preventAutoFocus onClose={()=>setModal(null)}

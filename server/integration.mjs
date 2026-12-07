@@ -641,6 +641,105 @@ try {
   check("deleting a list message clears its checklist",()=>assert.equal(deletedList.status,200));
   const afterListDelete=await call(listRoot+"/lists/refresh",bob.token,"POST",{ids:[listId]});
   check("reconnect observes deleted checklist",()=>{assert.equal(afterListDelete.data.lists[0].deleted,true);assert.equal(afterListDelete.data.lists[0].checklist,null)});
+  // Group moderation uses a separate client IP to stay below the rate limit
+  // of unrelated integration cases and never touches a hosted database.
+  const moderate = (route,token,method,body) => call(route,token,method,body,"192.0.2.103");
+  const moderation = await moderate("/api/rooms",alice.token,"POST",{name:"Moderation",description:"",color:"purple"});
+  assert.equal(moderation.status,201);
+  const modId = moderation.data.id, modBase = "/api/rooms/"+modId;
+  const modCode = (await client.query("SELECT invite_code FROM rooms WHERE id=$1",[modId])).rows[0].invite_code;
+  const memberPath = uid => modBase+"/members/"+encodeURIComponent(uid);
+  const removedPath = uid => modBase+"/removed-members"+(uid?"/"+encodeURIComponent(uid):"");
+  const setRole = (actor,target,role) => moderate(memberPath(target)+"/role",actor.token,"PUT",{role});
+  assert.equal((await moderate("/api/join",bob.token,"POST",{code:modCode})).status,200);
+  assert.equal((await moderate("/api/join",charlie.token,"POST",{code:modCode})).status,200);
+  const initialRoles = (await moderate(modBase+"/members",charlie.token)).data.members;
+  check("existing group roles identify the owner and ordinary members",()=>{
+    assert.equal(initialRoles.find(m=>m.id===aliceId).role,"owner");
+    assert.equal(initialRoles.find(m=>m.id===bobId).role,"member");
+  });
+  const ordinaryRemoval = await moderate(memberPath(charlieId),bob.token,"DELETE");
+  const ordinaryPromotion = await setRole(bob,charlieId,"moderator");
+  check("ordinary group members cannot remove or promote another member",()=>{
+    assert.equal(ordinaryRemoval.status,403); assert.equal(ordinaryPromotion.status,403);
+  });
+  const ownerRoleChange = await setRole(alice,aliceId,"member");
+  const ownerSelf = await moderate(memberPath(aliceId),alice.token,"DELETE");
+  check("owner cannot remove or demote the owner account",()=>{assert.equal(ownerSelf.status,403);assert.equal(ownerRoleChange.status,403)});
+  assert.equal((await setRole(alice,bobId,"moderator")).status,200);
+  assert.equal((await setRole(alice,charlieId,"moderator")).status,200);
+  const moderatorPeers = await moderate(memberPath(charlieId),bob.token,"DELETE");
+  const moderatorOwner = await moderate(memberPath(aliceId),bob.token,"DELETE");
+  const moderatorSelf = await moderate(memberPath(bobId),bob.token,"DELETE");
+  const moderatorPromotion = await setRole(bob,charlieId,"member");
+  check("a moderator cannot remove moderators, creator or self, or change roles",()=>{
+    for(const attempt of [moderatorPeers,moderatorOwner,moderatorSelf,moderatorPromotion]) assert.equal(attempt.status,403);
+  });
+  assert.equal((await setRole(alice,charlieId,"member")).status,200);
+  const prior = randomUUID();
+  const sentPrior = await moderate(modBase+"/messages",charlie.token,"POST",{id:prior,text:"Message retained after removal"});
+  assert.equal(sentPrior.status,201);
+  const moderationStreamController = new AbortController();
+  try {
+    const openLive = token => fetch('http://localhost:3001/api/live',{
+      headers:{Authorization:'Bearer '+token,'X-Forwarded-For':'192.0.2.103'},
+      signal:moderationStreamController.signal,
+    });
+    const removedLive = (await openLive(charlie.token)).body.getReader();
+    const ownerLive = (await openLive(alice.token)).body.getReader();
+    await removedLive.read();
+    await ownerLive.read();
+    const removed = await moderate(memberPath(charlieId),bob.token,"DELETE");
+    const expectEvent = async (reader, expected) => {
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (!buffer.includes(expected)) {
+        const chunk = await reader.read();
+        if (chunk.done) throw Error("Membership SSE ended before "+expected);
+        buffer += decoder.decode(chunk.value,{stream:true});
+      }
+      return buffer;
+    };
+    const deadline = setTimeout(()=>moderationStreamController.abort(),4000);
+    try {
+      const [privateEvent,roomEvent] = await Promise.all([
+        expectEvent(removedLive, '"removedRoomId":"'+modId+'"'),
+        expectEvent(ownerLive, '"membersChanged":true'),
+      ]);
+      check("moderator removal privately revokes access and refreshes the remaining group",()=>{
+        assert.equal(removed.status,200); assert.ok(!privateEvent.includes('"membersChanged"'));
+        assert.ok(!roomEvent.includes('"removedRoomId"')); assert.ok(roomEvent.includes('"roomId":"'+modId+'"'));
+      });
+    } finally { clearTimeout(deadline); }
+  } finally { moderationStreamController.abort(); }
+  const deniedRead = await moderate(modBase+"/messages",charlie.token);
+  const deniedWrite = await moderate(modBase+"/messages",charlie.token,"POST",{id:randomUUID(),text:"No access"});
+  const deniedRejoin = await moderate("/api/join",charlie.token,"POST",{code:modCode});
+  const survivorRead = await moderate(modBase+"/messages",alice.token);
+  const formerBootstrap = await moderate("/api/bootstrap",charlie.token);
+  check("revocation blocks reads, writes and old invites while preserving messages",()=>{
+    assert.equal(deniedRead.status,404); assert.equal(deniedWrite.status,404);
+    assert.equal(deniedRejoin.status,403); assert.equal(deniedRejoin.data.error,"MEMBERSHIP_REMOVED");
+    assert.ok(!formerBootstrap.data.rooms.some(r=>r.id===modId));
+    assert.ok(survivorRead.data.messages.some(m=>m.id===prior));
+  });
+  const removedList = await moderate(removedPath(),alice.token);
+  const moderatorList = await moderate(removedPath(),bob.token);
+  const moderatorReinstate = await moderate(removedPath(charlieId),bob.token,"DELETE");
+  check("only the owner can see and clear the removed member list",()=>{
+    assert.deepEqual(removedList.data.members.map(m=>m.id),[charlieId]);
+    assert.equal(moderatorList.status,403); assert.equal(moderatorReinstate.status,403);
+  });
+  const cleared = await moderate(removedPath(charlieId),alice.token,"DELETE");
+  const stillDenied = await moderate(modBase+"/members",charlie.token);
+  const rejoined = await moderate("/api/join",charlie.token,"POST",{code:modCode});
+  const newRoles = await moderate(modBase+"/members",alice.token);
+  check("owner can allow a later rejoin without re-adding the member automatically",()=>{
+    assert.equal(cleared.status,200); assert.equal(stillDenied.status,404); assert.equal(rejoined.status,200);
+    assert.equal(newRoles.data.members.find(m=>m.id===charlieId).role,"member");
+  });
+  const ownerRemoval = await moderate(memberPath(bobId),alice.token,"DELETE");
+  check("owner can remove a moderator",()=>assert.equal(ownerRemoval.status,200));
   await call("/api/auth/sign-out", bob.token, "POST", {});
   const expired = await call("/api/bootstrap", bob.token);
   check("sign-out revokes API access", () => assert.equal(expired.status, 401));
