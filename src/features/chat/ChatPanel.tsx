@@ -7,11 +7,11 @@ import {ReplyReference} from "../../ReplyReference";
 import {SwipeReply} from "../../SwipeReply";
 import {ReactionPicker} from "../../ReactionPicker";
 import {ChatGallery} from "../../ChatGallery";
-import {MessageActions,DaySeparator,ChatFilters,emptyFilter,type ChatFilter,type MessageAction} from "../../ChatTools";
+import {MessageActions,DaySeparator,MessageMinute,ChatFilters,emptyFilter,type ChatFilter,type MessageAction} from "../../ChatTools";
 import {LiveMessageComposer} from "../../LiveMessageComposer";
 import {MessageMedia,MessageText,mediaLabel} from "../../Media";
 import UpcomingEventsBar from "../../UpcomingEventsBar";
-import {localDayKey,messageMinuteKey} from "../../messageTimestamp";
+import {localDayKey,messageMinuteKey,useLocalDayKey} from "../../messageTimestamp";
 import {senderColorIndex} from "../../senderColors";
 import type {useChatScroll} from "../../useChatScroll";
 import type {PendingMessage} from "../../useOptimisticMessages";
@@ -43,6 +43,7 @@ type ChatPanelProps={
  sendLocation:(lat:number,lon:number,caption:string)=>Promise<void>;composerRef:RefObject<HTMLTextAreaElement|null>;
 };
 export function ChatPanel({room,rooms,events,userId,lang,locale,t,onBack,onRoomPhoto,onProfile,showMembers,invite,onCreateEvent,onCreateRoom,showChatSearch,setShowChatSearch,chatQuery,setChatQuery,chatFilter,setChatFilter,pinnedMessages,chatScroll,canLoadOlder,onLoadOlder,busy,filtering,historyLoading,loadingMessages,filterLoading,currentMessages,rawMessages,bottomRef,eventCard,openDetail,messageAction,jumpToReply,setGalleryId,galleryId,deliverPending,pendingReactions,react,failed,sendMessage,replying,editing,setReplying,setEditing,selected,text,setText,sendAttachment,sendLocation,composerRef,onSaveList,onUpdateList,loadReactionMembers}:ChatPanelProps){
+  const todayKey=useLocalDayKey();
  const [listDraft,setListDraft]=useState<{roomId:string;title:string;items:string[];source?:Message}|null>(null);
  const [reactionTarget,setReactionTarget]=useState<{roomId:string;userId:string;messageId:string}|null>(null);
  const [reactionPeople,setReactionPeople]=useState<{id:string;name:string;image?:string|null}[]>([]);
@@ -143,7 +144,7 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,onBack,onRoomP
             </Button>
           )}
 
-          {!currentMessages.length&&<DaySeparator day={localDayKey(new Date())} value={chatFilter} onChange={setChatFilter} lang={lang}/>}
+          {!currentMessages.length&&<DaySeparator day={todayKey} todayKey={todayKey} value={chatFilter} onChange={setChatFilter} lang={lang}/>}
           {historyLoading ? (
             <div className="message-skeletons">
               <span className="skeleton" />
@@ -163,6 +164,8 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,onBack,onRoomP
                     arr[i - 1].senderId === m.senderId &&
                     !arr[i - 1].eventId &&
                     !p;
+                const day=localDayKey(new Date(m.createdAt));
+                const startsDay=i===0||day!==localDayKey(new Date(arr[i-1].createdAt));
                 const bottomActionsMessage=!p&&!m.deleted&&(!!m.checklist||/^(image|video)\//.test(m.attachment?.mime||""));
                 const controls=!m.deleted&&!m.pendingStatus&&<div className={cn("message-actions",bottomActionsMessage&&"bottom-side-actions")}>
                       {!own&&<ReactionPicker label={t("react")} selectedEmoji={m.reactions.find(r=>r.userId===userId)?.emoji} disabled={!!pendingReactions[m.id]} onReact={emoji=>{void react(m,emoji)}}/>}
@@ -171,7 +174,8 @@ export function ChatPanel({room,rooms,events,userId,lang,locale,t,onBack,onRoomP
                 const suggestion=own&&!m.deleted&&!m.pendingStatus&&!m.eventId&&!m.attachment&&!m.checklist?suggestChecklist(m.text):null;
                 return (
                   <Fragment key={m.id}>
-                  {(i===0||messageMinuteKey(arr[i-1].createdAt)!==messageMinuteKey(m.createdAt))&&<DaySeparator timestamp={m.createdAt} day={localDayKey(new Date(m.createdAt))} value={chatFilter} onChange={setChatFilter} lang={lang}/>}
+                  {startsDay&&<DaySeparator day={day} todayKey={todayKey} value={chatFilter} onChange={setChatFilter} lang={lang}/>}
+                  {(startsDay||messageMinuteKey(arr[i-1].createdAt)!==messageMinuteKey(m.createdAt))&&<MessageMinute timestamp={m.createdAt} locale={lang==='pt'?'pt-BR':'en-US'}/>}
                   <SwipeReply
                     disabled={!!m.deleted||!!m.pendingStatus||!!p}
                     onReply={()=>{void messageAction('reply',m)}}
