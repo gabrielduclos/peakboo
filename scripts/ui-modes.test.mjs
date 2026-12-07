@@ -53,6 +53,36 @@ try{
   if(oldRecorder)Object.defineProperty(globalThis,'MediaRecorder',oldRecorder);else delete globalThis.MediaRecorder;
  }
  });
+ await test('group members show only scoped moderation actions and require removal confirmation',async()=>{
+  const out=dir+'/group-members.mjs';await build({entryPoints:['src/features/groups/GroupMembersDialog.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
+  const {GroupMembersDialog}=await import(pathToFileURL(out));const root=createRoot(document.getElementById('root'));
+  const originalFetch=globalThis.fetch;
+  let members=[{id:'owner',name:'Ana',role:'owner'},{id:'moderator',name:'Bia',role:'moderator'},{id:'member',name:'Caio',role:'member'}];
+  let removed=[];const writes=[];
+  globalThis.fetch=async (url,options)=>{
+   const path=new URL(url,'https://example.test').pathname;
+   const action=options.method;
+   if(action==='GET')return Response.json({members:path.endsWith('/removed-members')?removed:members});
+   writes.push({action,path,body:options.body});
+   if(path.endsWith('/removed-members/member'))removed=[];
+   else if(action==='DELETE'){removed=members.filter(p=>p.id==='member');members=members.filter(p=>p.id!=='member')}
+   else if(action==='PUT'){members=members.map(p=>p.id==='moderator'?{...p,role:'member'}:p);}
+   return Response.json({ok:true});
+  };
+  const select=(name)=>[...document.querySelectorAll('[role="dialog"] button')].find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===name);
+  const click=async(name)=>{const b=select(name);assert.ok(b,name);await act(async()=>b.click());};
+  const render=async(userId)=>act(async()=>root.render(createElement(GroupMembersDialog,{key:userId,roomId:'group',name:'Grupo',userId,owner:userId==='owner',lang:'pt',revision:0,onClose(){},onInvite(){},onProfile(){},onChanged(){},errorText:String})));
+  try{
+   await render('member');assert.equal(select('Remover Ana'),undefined);assert.equal(select('Remover Bia'),undefined);
+   await render('moderator');assert.ok(select('Remover Caio'));assert.equal(select('Remover Ana'),undefined);assert.equal(select('Retirar função'),undefined);
+   await click('Remover Caio');assert.equal(writes.length,0);await click('Cancelar');assert.ok(select('Remover Caio'));assert.equal(writes.length,0);
+   await render('owner');assert.ok(select('Remover Bia'));assert.equal(select('Remover Ana'),undefined);
+   await click('Retirar função');assert.deepEqual(writes[0],{action:'PUT',path:'/api/rooms/group/members/moderator/role',body:'{"role":"member"}'});
+   await click('Remover Caio');await click('Remover');assert.deepEqual(writes[1],{action:'DELETE',path:'/api/rooms/group/members/member',body:undefined});
+   assert.equal(select('Remover Caio'),undefined);assert.ok(select('Permitir novo convite'));
+   await click('Permitir novo convite');await click('Permitir');assert.equal(writes[2].path,'/api/rooms/group/removed-members/member');
+  }finally{await act(async()=>root.unmount());globalThis.fetch=originalFetch;}
+ });
  await test('shared checklist supports completing items and reports progress',async()=>{
  const out=dir+'/shared-list.mjs';await build({entryPoints:['src/features/chat/SharedChecklist.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
  const {SharedChecklist}=await import(pathToFileURL(out));const root=createRoot(document.getElementById('root'));

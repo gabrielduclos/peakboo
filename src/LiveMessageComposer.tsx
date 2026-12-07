@@ -679,7 +679,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       : <div className="relative shrink-0">
         {holdingVoice&&voiceDrag!=='hidden'&&<span ref={voiceTrash} data-voice-trash={voiceDrag}
           title={pt?'Solte na lixeira para descartar':'Release over the trash to discard'}
-          className={cn('pointer-events-none absolute bottom-full right-0 z-40 mb-7 grid size-11 place-items-center rounded-lg border shadow-md motion-safe:transition-colors',
+          className={cn('pointer-events-none absolute bottom-full right-0 z-40 mb-10 grid size-11 place-items-center rounded-lg border shadow-md motion-safe:transition-colors',
             voiceDrag==='targeted'?'border-destructive bg-destructive text-destructive-foreground':'border-destructive/40 bg-popover text-destructive')}
           aria-hidden="true"><Trash2 className="size-5"/></span>}
         <button type="button" onPointerDown={beginVoiceHold}

@@ -59,6 +59,11 @@ export async function migrate() {
       await c.query(await readFile(new URL("./migrations/013_notification_state.sql",import.meta.url),"utf8"));
       await c.query("INSERT INTO peakboo_migrations(version) VALUES('013_notification_state')");
     }
+    const moderation=await c.query("SELECT 1 FROM peakboo_migrations WHERE version='014_group_moderation'");
+    if(!moderation.rowCount){
+      await c.query(await readFile(new URL("./migrations/014_group_moderation.sql",import.meta.url),"utf8"));
+      await c.query("INSERT INTO peakboo_migrations(version) VALUES('014_group_moderation')");
+    }
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK");
