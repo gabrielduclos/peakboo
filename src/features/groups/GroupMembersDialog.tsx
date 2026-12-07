@@ -3,6 +3,7 @@ import {Ellipsis, LoaderCircle, ShieldMinus, ShieldPlus, UserMinus} from "lucide
 import {displayName} from "../../../shared/display-name.mjs";
 import {Avatar, Button, Modal} from "../../components";
 import {request} from "../../api";
+import {AnchoredMenu} from "../../AnchoredMenu";
 
 type Person = {id: string; name: string; image?: string | null};
 type Member = Person & {role: "owner" | "moderator" | "member"};
@@ -21,6 +22,7 @@ export function GroupMembersDialog({roomId, name, userId, owner, lang, revision,
   const [busy, setBusy] = useState(false);
   const [actionsFor, setActionsFor] = useState<string | null>(null);
   const actionsId = useId();
+  const actionsAnchor = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -79,6 +81,7 @@ export function GroupMembersDialog({roomId, name, userId, owner, lang, revision,
   }
 
   return <Modal open onOpenChange={open => { if (!open && !busy) onClose(); }}
+    onEscapeKeyDown={event => { if (actionsFor) { event.preventDefault(); setActionsFor(null); } }}
     title={confirmation
       ? (confirmation.type === "remove" ? (pt ? "Remover membro?" : "Remove member?") : (pt ? "Permitir novo convite?" : "Allow a new invitation?"))
       : (pt ? "Membros" : "Members")}
@@ -119,11 +122,10 @@ export function GroupMembersDialog({roomId, name, userId, owner, lang, revision,
           </div>
           {(roleAction || removeAction) && <>
             <Button type="button" variant="ghost" className="size-11 shrink-0 justify-center rounded-lg p-0"
-              disabled={busy || loadError} aria-label={label} aria-expanded={expanded} aria-controls={expanded ? menuId : undefined}
-              onClick={() => setActionsFor(expanded ? null : m.id)}><Ellipsis size={22} aria-hidden="true"/></Button>
-            {expanded && <div id={menuId} role="group" aria-label={label}
-              className="grid w-full gap-1 rounded-lg border-t border-border bg-muted/40 p-1">
-              {roleAction && <Button type="button" variant="ghost" className="min-h-11 justify-start text-left" disabled={busy || loadError}
+              disabled={busy || loadError} aria-label={label} aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded ? menuId : undefined}
+              onClick={event => { actionsAnchor.current = event.currentTarget; setActionsFor(expanded ? null : m.id); }}><Ellipsis size={22} aria-hidden="true"/></Button>
+            {expanded && <AnchoredMenu open withinDialog id={menuId} anchor={actionsAnchor} label={label} onClose={() => setActionsFor(null)}>
+              {roleAction && <button type="button" role="menuitem" disabled={busy || loadError}
                 onClick={() => {
                   const role = m.role === "moderator" ? "member" : "moderator";
                   setActionsFor(null);
@@ -132,12 +134,12 @@ export function GroupMembersDialog({roomId, name, userId, owner, lang, revision,
                 }}>
                 {m.role === "moderator" ? <ShieldMinus size={18} aria-hidden="true"/> : <ShieldPlus size={18} aria-hidden="true"/>}
                 {m.role === "moderator" ? (pt ? "Retirar função de moderador" : "Revoke moderator role") : (pt ? "Tornar moderador" : "Make moderator")}
-              </Button>}
-              {removeAction && <Button type="button" variant="ghost" className="min-h-11 justify-start text-left text-destructive" disabled={busy || loadError}
+              </button>}
+              {removeAction && <button type="button" role="menuitem" className="text-destructive" disabled={busy || loadError}
                 onClick={() => {setActionsFor(null); setActionError(""); setConfirmation({type: "remove", person: m});}}>
                 <UserMinus size={18} aria-hidden="true"/>{pt ? "Remover do grupo" : "Remove from group"}
-              </Button>}
-            </div>}
+              </button>}
+            </AnchoredMenu>}
           </>}
         </li>})}
       </ul>
