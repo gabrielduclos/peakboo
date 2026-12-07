@@ -73,13 +73,19 @@ try{
   const click=async(name)=>{const b=select(name);assert.ok(b,name);await act(async()=>b.click());};
   const render=async(userId)=>act(async()=>root.render(createElement(GroupMembersDialog,{key:userId,roomId:'group',name:'Grupo',userId,owner:userId==='owner',lang:'pt',revision:0,onClose(){},onInvite(){},onProfile(){},onChanged(){},errorText:String})));
   try{
-   await render('member');assert.equal(select('Remover Ana'),undefined);assert.equal(select('Remover Bia'),undefined);
-   await render('moderator');assert.ok(select('Remover Caio'));assert.equal(select('Remover Ana'),undefined);assert.equal(select('Retirar função'),undefined);
-   await click('Remover Caio');assert.equal(writes.length,0);await click('Cancelar');assert.ok(select('Remover Caio'));assert.equal(writes.length,0);
-   await render('owner');assert.ok(select('Remover Bia'));assert.equal(select('Remover Ana'),undefined);
-   await click('Retirar função');assert.deepEqual(writes[0],{action:'PUT',path:'/api/rooms/group/members/moderator/role',body:'{"role":"member"}'});
-   await click('Remover Caio');await click('Remover');assert.deepEqual(writes[1],{action:'DELETE',path:'/api/rooms/group/members/member',body:undefined});
-   assert.equal(select('Remover Caio'),undefined);assert.ok(select('Permitir novo convite'));
+   await render('member');assert.equal(select('Ações de Ana'),undefined);assert.equal(select('Ações de Bia'),undefined);
+   await render('moderator');assert.ok(select('Ações de Caio'));assert.equal(select('Ações de Ana'),undefined);
+   assert.equal(select('Remover do grupo'),undefined);
+   await click('Ações de Caio');assert.equal(select('Ações de Caio').getAttribute('aria-expanded'),'true');
+   assert.ok(select('Remover do grupo'));assert.equal(select('Tornar moderador'),undefined);
+   await click('Remover do grupo');assert.equal(writes.length,0);assert.equal(document.activeElement,select('Cancelar'));
+   await click('Cancelar');assert.ok(select('Ações de Caio'));assert.equal(writes.length,0);
+   await render('owner');assert.ok(select('Ações de Bia'));assert.equal(select('Ações de Ana'),undefined);
+   await click('Ações de Caio');assert.ok(select('Tornar moderador'));
+   await click('Ações de Bia');assert.ok(select('Retirar função de moderador'));assert.equal(select('Ações de Caio').getAttribute('aria-expanded'),'false');
+   await click('Retirar função de moderador');assert.deepEqual(writes[0],{action:'PUT',path:'/api/rooms/group/members/moderator/role',body:'{"role":"member"}'});
+   await click('Ações de Caio');await click('Remover do grupo');await click('Remover');assert.deepEqual(writes[1],{action:'DELETE',path:'/api/rooms/group/members/member',body:undefined});
+   assert.equal(select('Ações de Caio'),undefined);assert.ok(select('Permitir novo convite'));
    await click('Permitir novo convite');await click('Permitir');assert.equal(writes[2].path,'/api/rooms/group/removed-members/member');
   }finally{await act(async()=>root.unmount());globalThis.fetch=originalFetch;}
  });
@@ -149,24 +155,31 @@ try{
  assert.match(dayButtons[0].textContent,/ de /);assert.equal(dayButtons[1].textContent,'Semana passada ▾');assert.match(dayButtons[2].textContent,/Ontem/);assert.match(dayButtons[3].textContent,/Hoje/);
  const minuteMarkers=[...document.querySelectorAll('.minute-separator time')];
  assert.deepEqual(minuteMarkers.map(x=>x.dateTime),[times[0],times[1],times[2],times[3],times[5]]);
- const lastWeekDate=new Date(times[1]).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',...(new Date(times[1]).getFullYear()!==today.getFullYear()?{year:'numeric'}:{})});
- assert.equal(minuteMarkers[1].textContent,lastWeekDate+' 12:45');
- assert.match(minuteMarkers[3].textContent,/09:15$/);
+ const lastWeekDate=new Date(times[1]);
+ const expectedLabel=lastSaturday>=-6?lastWeekDate.toLocaleDateString('pt-BR',{weekday:'long'}):lastWeekDate.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'});
+ assert.equal(minuteMarkers[1].textContent,expectedLabel.charAt(0).toLocaleUpperCase('pt-BR')+expectedLabel.slice(1)+' 12:45');
+ assert.equal(minuteMarkers[2].textContent,'Ontem 14:10');
+ assert.equal(minuteMarkers[3].textContent,'Hoje: 09:15');
  await act(async()=>dayButtons[1].click());
  const options=[...document.querySelectorAll('[role=menuitem]')];assert.ok(options.some(b=>b.textContent==='Semana passada'));
  await act(async()=>options.find(b=>b.textContent==='Ontem').click());assert.equal(filter.period,'yesterday');
  }finally{await act(async()=>root.unmount())}
  });
- await test('last-week message timestamps keep the numeric date even when under seven days old',async()=>{
+ await test('message timestamps show today, yesterday, weekdays from the last seven days, and full older dates',async()=>{
  const out=dir+'/message-timestamp.mjs';
  await build({entryPoints:['src/messageTimestamp.ts'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external'});
  const {formatMessageMinute}=await import(pathToFileURL(out));
  const local=(year,month,day)=>new Date(year,month-1,day,9,15).toISOString();
  const monday=new Date(2026,11,7,12);
- assert.equal(formatMessageMinute(local(2026,12,5),'pt-BR',monday),'05/12 09:15');
- assert.equal(formatMessageMinute(local(2026,12,6),'pt-BR',monday),'Domingo 09:15');
- assert.equal(formatMessageMinute(local(2026,12,7),'pt-BR',monday),'Segunda-feira 09:15');
- const newYear=new Date(2027,0,2,12);
+ assert.equal(formatMessageMinute(local(2026,12,7),'pt-BR',monday),'Hoje: 09:15');
+ assert.equal(formatMessageMinute(local(2026,12,6),'pt-BR',monday),'Ontem 09:15');
+ assert.equal(formatMessageMinute(local(2026,12,5),'pt-BR',monday),'Sábado 09:15');
+ assert.equal(formatMessageMinute(local(2026,12,1),'pt-BR',monday),'Terça-feira 09:15');
+ assert.equal(formatMessageMinute(local(2026,11,30),'pt-BR',monday),'30/11/2026 09:15');
+ assert.equal(formatMessageMinute(local(2026,11,27),'pt-BR',monday),'27/11/2026 09:15');
+ assert.equal(formatMessageMinute(new Date(2026,11,7,0,5).toISOString(),'pt-BR',monday),'Hoje: 00:05');
+ assert.equal(formatMessageMinute(local(2026,12,7),'en-US',monday),'Today: 09:15');
+ const newYear=new Date(2027,0,3,12);
  assert.equal(formatMessageMinute(local(2026,12,27),'pt-BR',newYear),'27/12/2026 09:15');
  });
  await test('shared chat panel preserves empty state and create-group callback',async()=>{

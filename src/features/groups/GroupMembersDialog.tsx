@@ -1,5 +1,5 @@
-import {useEffect, useState} from "react";
-import {LoaderCircle} from "lucide-react";
+import {useEffect, useId, useRef, useState} from "react";
+import {Ellipsis, LoaderCircle, ShieldMinus, ShieldPlus, UserMinus} from "lucide-react";
 import {displayName} from "../../../shared/display-name.mjs";
 import {Avatar, Button, Modal} from "../../components";
 import {request} from "../../api";
@@ -19,6 +19,13 @@ export function GroupMembersDialog({roomId, name, userId, owner, lang, revision,
   const [removed, setRemoved] = useState<Person[]>([]);
   const [confirmation, setConfirmation] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
+  const [actionsFor, setActionsFor] = useState<string | null>(null);
+  const actionsId = useId();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (confirmation) cancelRef.current?.focus();
+  }, [confirmation]);
   const [loadError, setLoadError] = useState(false);
   const [removedError, setRemovedError] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -81,7 +88,7 @@ export function GroupMembersDialog({roomId, name, userId, owner, lang, revision,
         ? (pt ? "A pessoa perderá o acesso ao grupo, mas as mensagens dela serão mantidas. Só o criador pode liberar um novo convite." : "This person will lose access, but their messages will be kept. Only the group creator can allow a new invitation.")
         : (pt ? "A pessoa poderá entrar novamente por convite. Ela não será adicionada agora." : "This person can join again with an invitation. They won't be added now.")}</p>
       <div className="form-footer">
-        <Button variant="outline" disabled={busy} onClick={() => {setConfirmation(null); setActionError("");}}>{pt ? "Cancelar" : "Cancel"}</Button>
+        <Button ref={cancelRef} variant="outline" disabled={busy} onClick={() => {setConfirmation(null); setActionError("");}}>{pt ? "Cancelar" : "Cancel"}</Button>
         <Button variant={confirmation.type === "remove" ? "danger" : "default"} busy={busy} onClick={confirm}>
           {confirmation.type === "remove" ? (pt ? "Remover" : "Remove") : (pt ? "Permitir" : "Allow")}
         </Button>
@@ -93,30 +100,46 @@ export function GroupMembersDialog({roomId, name, userId, owner, lang, revision,
       </p>}
       {!members && !loadError && <LoaderCircle className="spin" role="status" aria-label={pt ? "Carregando" : "Loading"}/>}
       <ul className="mb-3 grid gap-2" aria-label={pt ? "Membros ativos" : "Active members"}>
-        {members?.map(m => <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2">
+        {members?.map(m => {
+          const personName = displayName(m.name);
+          const roleAction = me?.role === "owner" && m.id !== userId && (m.role === "member" || m.role === "moderator");
+          const removeAction = canRemove(m);
+          const expanded = actionsFor === m.id;
+          const menuId = actionsId + "-" + encodeURIComponent(m.id);
+          const label = (pt ? "Ações de " : "Actions for ") + personName;
+          return <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2">
           <div className="flex min-w-28 flex-1 items-center gap-2">
-            <Avatar small image={m.image} name={displayName(m.name)}/>
+            <Avatar small image={m.image} name={personName}/>
             <div className="grid min-w-0">
               <button type="button" className="profile-name-link truncate text-left" onClick={() => onProfile(m)}>
-                {displayName(m.name)}{m.id === userId && <small> · {pt ? "Você" : "You"}</small>}
+                {personName}{m.id === userId && <small> · {pt ? "Você" : "You"}</small>}
               </button>
-              {m.role !== "member" && <small className="text-muted-foreground">{m.role === "owner" ? (pt ? "Criador" : "Creator") : (pt ? "Moderador" : "Moderator")}</small>}
+              {(m.role === "owner" || m.role === "moderator") && <small className="text-muted-foreground">{m.role === "owner" ? (pt ? "Criador" : "Creator") : (pt ? "Moderador" : "Moderator")}</small>}
             </div>
           </div>
-          <div className="flex min-w-0 flex-wrap gap-1">
-            {me?.role === "owner" && m.id !== userId && m.role !== "owner" &&
-              <Button variant="outline" className="min-h-11" disabled={busy || loadError}
-                onClick={() => { const role = m.role === "moderator" ? "member" : "moderator";
-                  void change("PUT", "/members/" + encodeURIComponent(m.id) + "/role",
-                    pt ? "Função atualizada." : "Role updated.", {role},
-                    () => setMembers(old => old?.map(row => row.id === m.id ? {...row, role} : row) ?? null)); }}>
-                {m.role === "moderator" ? (pt ? "Retirar função" : "Revoke role") : (pt ? "Tornar moderador" : "Make moderator")}
+          {(roleAction || removeAction) && <>
+            <Button type="button" variant="ghost" className="size-11 shrink-0 justify-center rounded-lg p-0"
+              disabled={busy || loadError} aria-label={label} aria-expanded={expanded} aria-controls={expanded ? menuId : undefined}
+              onClick={() => setActionsFor(expanded ? null : m.id)}><Ellipsis size={22} aria-hidden="true"/></Button>
+            {expanded && <div id={menuId} role="group" aria-label={label}
+              className="grid w-full gap-1 rounded-lg border-t border-border bg-muted/40 p-1">
+              {roleAction && <Button type="button" variant="ghost" className="min-h-11 justify-start text-left" disabled={busy || loadError}
+                onClick={() => {
+                  const role = m.role === "moderator" ? "member" : "moderator";
+                  setActionsFor(null);
+                  void change("PUT", "/members/" + encodeURIComponent(m.id) + "/role", pt ? "Função atualizada." : "Role updated.", {role},
+                    () => setMembers(old => old?.map(row => row.id === m.id ? {...row, role} : row) ?? null));
+                }}>
+                {m.role === "moderator" ? <ShieldMinus size={18} aria-hidden="true"/> : <ShieldPlus size={18} aria-hidden="true"/>}
+                {m.role === "moderator" ? (pt ? "Retirar função de moderador" : "Revoke moderator role") : (pt ? "Tornar moderador" : "Make moderator")}
               </Button>}
-            {canRemove(m) && <Button variant="outline" className="min-h-11" disabled={busy || loadError}
-              aria-label={(pt ? "Remover " : "Remove ") + displayName(m.name)}
-              onClick={() => {setActionError(""); setConfirmation({type: "remove", person: m});}}>{pt ? "Remover" : "Remove"}</Button>}
-          </div>
-        </li>)}
+              {removeAction && <Button type="button" variant="ghost" className="min-h-11 justify-start text-left text-destructive" disabled={busy || loadError}
+                onClick={() => {setActionsFor(null); setActionError(""); setConfirmation({type: "remove", person: m});}}>
+                <UserMinus size={18} aria-hidden="true"/>{pt ? "Remover do grupo" : "Remove from group"}
+              </Button>}
+            </div>}
+          </>}
+        </li>})}
       </ul>
       {owner && removedError && <p role="alert" className="form-error">
         {pt ? "Não foi possível carregar os membros removidos." : "Couldn't load removed members."}{" "}
