@@ -68,7 +68,7 @@ export function formatMessageMinute(value: string, locale: string, today: Date =
   const age = (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86400000;
   const time = date.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const pt = locale.toLowerCase().startsWith('pt');
-  if (age === 0) return (pt ? 'Hoje: ' : 'Today: ') + time;
+  if (age === 0) return time;
   if (age === 1) return (pt ? 'Ontem ' : 'Yesterday ') + time;
   const label = date.toLocaleDateString(locale, age >= 2 && age < 7
     ? {weekday:'long'}
