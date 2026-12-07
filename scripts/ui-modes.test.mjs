@@ -139,18 +139,21 @@ try{
  const textMenu=document.querySelector('#message-text [data-message-actions]');await act(async()=>textMenu.click());assert.ok(document.querySelector('[role=menu] [role=menuitem]'));
  await act(async()=>document.querySelector('#message-text [data-message-actions]').click());
  const today=new Date(), timestamp=(days,hour,minute)=>new Date(today.getFullYear(),today.getMonth(),today.getDate()+days,hour,minute).toISOString();
- const times=[timestamp(-2,12,30),timestamp(-1,14,10),timestamp(0,9,15),timestamp(0,9,15),timestamp(0,10,20)];
+ const lastMonday=-((today.getDay()+6)%7)-7;
+ const times=[timestamp(-16,12,30),timestamp(lastMonday,12,45),timestamp(-1,14,10),timestamp(0,9,15),timestamp(0,9,15),timestamp(0,10,20)];
  const history=times.map((createdAt,i)=>({...messages[0],id:'dated-'+i,createdAt}));
  let filter;
  await act(async()=>root.render(createElement(ChatPanel,{...props,currentMessages:history,rawMessages:history,lang:'pt',locale:'pt-BR',setChatFilter:value=>{filter=value}})));
  const dayButtons=[...document.querySelectorAll('.date-separator button')];
- assert.equal(dayButtons.length,3);
- assert.match(dayButtons[0].textContent,/ de /);assert.match(dayButtons[1].textContent,/Ontem/);assert.match(dayButtons[2].textContent,/Hoje/);
+ assert.equal(dayButtons.length,4);
+ assert.match(dayButtons[0].textContent,/ de /);assert.equal(dayButtons[1].textContent,'Semana passada ▾');assert.match(dayButtons[2].textContent,/Ontem/);assert.match(dayButtons[3].textContent,/Hoje/);
  const minuteMarkers=[...document.querySelectorAll('.minute-separator time')];
- assert.deepEqual(minuteMarkers.map(x=>x.dateTime),[times[0],times[1],times[2],times[4]]);
- assert.match(minuteMarkers[2].textContent,/09:15$/);
+ assert.deepEqual(minuteMarkers.map(x=>x.dateTime),[times[0],times[1],times[2],times[3],times[5]]);
+ const lastWeekDate=new Date(times[1]).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',...(new Date(times[1]).getFullYear()!==today.getFullYear()?{year:'numeric'}:{})});
+ assert.equal(minuteMarkers[1].textContent,lastWeekDate+' 12:45');
+ assert.match(minuteMarkers[3].textContent,/09:15$/);
  await act(async()=>dayButtons[1].click());
- const options=[...document.querySelectorAll('[role=menuitem]')];assert.ok(options.some(b=>b.textContent.includes('Semana passada')));
+ const options=[...document.querySelectorAll('[role=menuitem]')];assert.ok(options.some(b=>b.textContent==='Semana passada'));
  await act(async()=>options.find(b=>b.textContent==='Ontem').click());assert.equal(filter.period,'yesterday');
  }finally{await act(async()=>root.unmount())}
  });
