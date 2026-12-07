@@ -45,6 +45,7 @@ export function Modal({
   closeLabel = "Fechar",
   className = "",
   preventAutoFocus = false,
+  onEscapeKeyDown,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -54,6 +55,7 @@ export function Modal({
   closeLabel?: string;
   className?: string;
   preventAutoFocus?: boolean;
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -61,6 +63,7 @@ export function Modal({
         <Dialog.Overlay className="modal-overlay" />
         <Dialog.Content
           className={cn("modal", className)}
+          onEscapeKeyDown={onEscapeKeyDown}
           onOpenAutoFocus={preventAutoFocus ? (event)=>{
             event.preventDefault();
             (event.target as HTMLElement | null)?.focus({preventScroll:true});
