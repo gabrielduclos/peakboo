@@ -88,9 +88,8 @@ export function channelHistoryDayLabel(dayKey:string,todayKey:string,locale:stri
   if(dayKey===localDayKey(yesterday))return pt?'Ontem':'Yesterday';
   const monday=new Date(today.getFullYear(),today.getMonth(),today.getDate()-((today.getDay()+6)%7));
   const previousMonday=new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()-7);
-  const prefix=date>=previousMonday&&date<monday?(pt?'Semana passada · ':'Last week · '):'';
-  const label=date.toLocaleDateString(locale,{
+  if(date>=previousMonday&&date<monday)return pt?'Semana passada':'Last week';
+  return date.toLocaleDateString(locale,{
     weekday:'long',day:'numeric',month:'long',...(date.getFullYear()!==today.getFullYear()?{year:'numeric'}:{})
   });
-  return prefix+label;
 }
