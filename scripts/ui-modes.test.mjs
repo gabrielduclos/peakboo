@@ -137,6 +137,21 @@ try{
  const ref={current:null};const props={room,rooms:[room],events:[],userId:'me',lang:'en',locale:'en-US',t:k=>k,time:()=>'',onBack:noop,onRoomPhoto:noop,showMembers:noop,invite:noop,onCreateEvent:noop,onCreateRoom:noop,showChatSearch:false,setShowChatSearch:noop,chatQuery:'',setChatQuery:noop,chatFilter:{period:'all',range:{from:'',to:''},kind:'all'},setChatFilter:noop,pinnedMessages:[],chatScroll:{historyRef:ref,onScroll:noop,away:false},canLoadOlder:false,onLoadOlder:noop,busy:null,filtering:false,historyLoading:false,loadingMessages:false,filterLoading:false,currentMessages:messages,rawMessages:messages,bottomRef:ref,eventCard:noop,openDetail:noop,messageAction:asyncNoop,jumpToReply:noop,setGalleryId:noop,galleryId:null,deliverPending:noop,pendingReactions:{},react:noop,failed:null,sendMessage:noop,replying:null,editing:null,setReplying:noop,setEditing:noop,selected:'r',text:'',setText:noop,sendAttachment:asyncNoop,sendLocation:asyncNoop,composerRef:{current:null},onSaveList:asyncNoop,onUpdateList:asyncNoop,loadReactionMembers:async()=>[]};
  try{await act(async()=>root.render(createElement(ChatPanel,props)));for(const m of messages){const row=document.getElementById('message-'+m.id);assert.ok(row);const actions=row.querySelector('.message-actions');assert.ok(actions.parentElement.classList.contains('message-content-grid'));assert.equal(actions.classList.contains('bottom-side-actions'),['image','video','list'].includes(m.id));assert.ok(actions.querySelector('[aria-label=react]'));assert.ok(actions.querySelector('[data-message-actions]'));assert.ok(row.querySelector('.message-footer'));assert.equal(row.querySelector('.message-footer [data-message-actions]'),null);}
  const textMenu=document.querySelector('#message-text [data-message-actions]');await act(async()=>textMenu.click());assert.ok(document.querySelector('[role=menu] [role=menuitem]'));
+ await act(async()=>document.querySelector('#message-text [data-message-actions]').click());
+ const today=new Date(), timestamp=(days,hour,minute)=>new Date(today.getFullYear(),today.getMonth(),today.getDate()+days,hour,minute).toISOString();
+ const times=[timestamp(-2,12,30),timestamp(-1,14,10),timestamp(0,9,15),timestamp(0,9,15),timestamp(0,10,20)];
+ const history=times.map((createdAt,i)=>({...messages[0],id:'dated-'+i,createdAt}));
+ let filter;
+ await act(async()=>root.render(createElement(ChatPanel,{...props,currentMessages:history,rawMessages:history,lang:'pt',locale:'pt-BR',setChatFilter:value=>{filter=value}})));
+ const dayButtons=[...document.querySelectorAll('.date-separator button')];
+ assert.equal(dayButtons.length,3);
+ assert.match(dayButtons[0].textContent,/ de /);assert.match(dayButtons[1].textContent,/Ontem/);assert.match(dayButtons[2].textContent,/Hoje/);
+ const minuteMarkers=[...document.querySelectorAll('.minute-separator time')];
+ assert.deepEqual(minuteMarkers.map(x=>x.dateTime),[times[0],times[1],times[2],times[4]]);
+ assert.match(minuteMarkers[2].textContent,/09:15$/);
+ await act(async()=>dayButtons[1].click());
+ const options=[...document.querySelectorAll('[role=menuitem]')];assert.ok(options.some(b=>b.textContent.includes('Semana passada')));
+ await act(async()=>options.find(b=>b.textContent==='Ontem').click());assert.equal(filter.period,'yesterday');
  }finally{await act(async()=>root.unmount())}
  });
  await test('shared chat panel preserves empty state and create-group callback',async()=>{
