@@ -139,8 +139,8 @@ try{
  const textMenu=document.querySelector('#message-text [data-message-actions]');await act(async()=>textMenu.click());assert.ok(document.querySelector('[role=menu] [role=menuitem]'));
  await act(async()=>document.querySelector('#message-text [data-message-actions]').click());
  const today=new Date(), timestamp=(days,hour,minute)=>new Date(today.getFullYear(),today.getMonth(),today.getDate()+days,hour,minute).toISOString();
- const lastMonday=-((today.getDay()+6)%7)-7;
- const times=[timestamp(-16,12,30),timestamp(lastMonday,12,45),timestamp(-1,14,10),timestamp(0,9,15),timestamp(0,9,15),timestamp(0,10,20)];
+ const lastSaturday=-((today.getDay()+6)%7)-2;
+ const times=[timestamp(-16,12,30),timestamp(lastSaturday,12,45),timestamp(-1,14,10),timestamp(0,9,15),timestamp(0,9,15),timestamp(0,10,20)];
  const history=times.map((createdAt,i)=>({...messages[0],id:'dated-'+i,createdAt}));
  let filter;
  await act(async()=>root.render(createElement(ChatPanel,{...props,currentMessages:history,rawMessages:history,lang:'pt',locale:'pt-BR',setChatFilter:value=>{filter=value}})));
@@ -156,6 +156,18 @@ try{
  const options=[...document.querySelectorAll('[role=menuitem]')];assert.ok(options.some(b=>b.textContent==='Semana passada'));
  await act(async()=>options.find(b=>b.textContent==='Ontem').click());assert.equal(filter.period,'yesterday');
  }finally{await act(async()=>root.unmount())}
+ });
+ await test('last-week message timestamps keep the numeric date even when under seven days old',async()=>{
+ const out=dir+'/message-timestamp.mjs';
+ await build({entryPoints:['src/messageTimestamp.ts'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external'});
+ const {formatMessageMinute}=await import(pathToFileURL(out));
+ const local=(year,month,day)=>new Date(year,month-1,day,9,15).toISOString();
+ const monday=new Date(2026,11,7,12);
+ assert.equal(formatMessageMinute(local(2026,12,5),'pt-BR',monday),'05/12 09:15');
+ assert.equal(formatMessageMinute(local(2026,12,6),'pt-BR',monday),'Domingo 09:15');
+ assert.equal(formatMessageMinute(local(2026,12,7),'pt-BR',monday),'Segunda-feira 09:15');
+ const newYear=new Date(2027,0,2,12);
+ assert.equal(formatMessageMinute(local(2026,12,27),'pt-BR',newYear),'27/12/2026 09:15');
  });
  await test('shared chat panel preserves empty state and create-group callback',async()=>{
  const out=dir+'/chat-panel.mjs';await build({entryPoints:['src/features/chat/ChatPanel.tsx'],outfile:out,bundle:true,platform:'browser',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':'{}'}});
