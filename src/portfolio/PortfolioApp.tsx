@@ -236,6 +236,9 @@ export default function App() {
   },[boot.user.id,loading,notificationCenter.notices,lang]);
   const errorText = (e: unknown) => {
     const k = e instanceof Error ? e.message : "";
+    if(k==="AUDIO_TOO_LONG")return lang==="pt"?"O áudio deve ter no máximo 5 minutos.":"Audio must be no longer than 5 minutes.";
+    if(k==="AUDIO_INVALID")return lang==="pt"?"Não foi possível verificar a duração deste áudio.":"Could not verify this audio duration.";
+    if(k==="AUDIO_VALIDATION_UNAVAILABLE")return lang==="pt"?"Validação de áudio temporariamente indisponível. Tente novamente.":"Audio validation temporarily unavailable. Try again.";
     if(k==="STORAGE_FULL")return lang==="pt"?"Seu espaço para arquivos está cheio.":"Your file storage is full.";
     const codes: Record<string, string> = {
       UNAUTHORIZED: "sessionExpired",

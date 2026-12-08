@@ -8,6 +8,10 @@ import { cn } from './components';
 import { optimizeVideoAttachment, NATIVE_VIDEO_MAX_BYTES } from './videoCompression';
 import { optimizeImageAttachment, prepareCameraPhoto, prepareNativeCameraPhoto } from './imageCompression';
 
+// Reserve a fraction of a second for encoder packet padding.
+const MAX_AUDIO_SECONDS=300;
+const RECORD_LIMIT_MS=MAX_AUDIO_SECONDS*1000-250;
+
 const EMOJI_GROUPS = [
   { pt: 'Expressões', en: 'Expressions', symbols: ['😀','😃','😁','😂','🤣','😊','😍','🥰','😘','😎','🥹','😢','😭','😡','🤔','😴','🤩','😮'] },
   { pt: 'Gestos', en: 'Gestures', symbols: ['👍','👎','👏','🙌','🙏','👋','👌','✌️','🤝','💪','🫶','👀'] },
@@ -21,6 +25,18 @@ const ATTACHMENTS = [
   { icon: MapPin, pt: 'Localização', en: 'Location' },
 ] as const;
 
+
+// Streaming WebM can lack a finite duration in browser metadata. The API
+// checks packet timestamps independently, including those files.
+function readAudioDuration(file:File):Promise<number|null>{
+  return new Promise(resolve=>{
+    const audio=document.createElement('audio'),url=URL.createObjectURL(file);
+    let done=false;
+    const finish=(duration:number|null)=>{if(done)return;done=true;window.clearTimeout(timer);audio.onloadedmetadata=null;audio.onerror=null;audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url);resolve(duration);};
+    const timer=window.setTimeout(()=>finish(null),5000);
+    audio.preload='metadata';audio.onloadedmetadata=()=>finish(Number.isFinite(audio.duration)?audio.duration:null);audio.onerror=()=>finish(null);audio.src=url;
+  });
+}
 
 export function LiveMessageComposer({ value, onChange, onSelectionChange, serializeValue, onSubmit, onAttach, onShareLocation, sending, locale, textareaRef, editing = false, onGif, gifOpen = false, allowOffice = false, onCreateEvent, onCreateList }: {
   value: string; onChange: (text: string) => void;
@@ -57,6 +73,12 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
   const [locating,setLocating] = useState(false);
   const [recording,setRecording] = useState<'idle'|'recording'|'paused'>('idle');
   const [recordSeconds,setRecordSeconds] = useState(0);
+  const [voiceNotice,setVoiceNotice]=useState('');
+  const recordedMs=useRef(0);
+  const recordingStarted=useRef<number|null>(null);
+  const reachedLimit=useRef(false);
+  const elapsedVoice=()=>recordedMs.current+(recordingStarted.current===null?0:Math.max(0,performance.now()-recordingStarted.current));
+  function closeVoiceClock(){recordedMs.current=elapsedVoice();recordingStarted.current=null;}
   const [error,setError] = useState('');
   const [optimizing,setOptimizing] = useState(false);
   const [optimizationProgress,setOptimizationProgress] = useState(0);
@@ -101,9 +123,17 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     };
   },[]);
   useEffect(()=>{
-    if(recording==='idle')return;
-    const interval=window.setInterval(()=>{ if(recorder.current?.state==='recording')setRecordSeconds(s=>s+1); },1000);
-    return ()=>window.clearInterval(interval);
+    if(recording!=='recording')return;
+    const tick=()=>{
+      if(recorder.current?.state!=='recording')return;
+      const elapsed=elapsedVoice();
+      setRecordSeconds(Math.min(MAX_AUDIO_SECONDS,Math.floor(elapsed/1000)));
+      if(elapsed>=RECORD_LIMIT_MS)stopAtVoiceLimit();
+    };
+    const interval=window.setInterval(tick,200);
+    const deadline=window.setTimeout(tick,Math.max(0,RECORD_LIMIT_MS-elapsedVoice()));
+    document.addEventListener('visibilitychange',tick);
+    return ()=>{window.clearInterval(interval);window.clearTimeout(deadline);document.removeEventListener('visibilitychange',tick);};
   },[recording]);
 
   // Screen Wake Lock is released as soon as a voice note ends or is discarded.
@@ -142,7 +172,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     photoLocalUrls.current.forEach(url=>URL.revokeObjectURL(url));
     photoLocalUrls.current=[];
     setPending(null); setPendingUrl(null); setPendingPhotos([]); setPhotoUrls([]);
-    setEditingPhotoIndex(null); setEditorOpen(false);setVideoNotice('');
+    setEditingPhotoIndex(null); setEditorOpen(false);setVideoNotice('');setVoiceNotice('');
   }
   function stagePhotos(files:File[]) {
     if(editing || optimizingRef.current || sendingPhotosRef.current || !files.length)return;
@@ -334,12 +364,21 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       discardRecording.current=true;
     }
   }
+  function stopAtVoiceLimit(){
+    const active=recorder.current;
+    if(voiceBusy.current||active?.state!=='recording')return;
+    reachedLimit.current=true;finishRequested.current=false;voiceBusy.current=true;setVoiceProcessing(true);
+    closeVoiceClock();setRecordSeconds(MAX_AUDIO_SECONDS);
+    if(holdGesture.current){window.clearTimeout(holdGesture.current.timer);holdGesture.current=null;suppressVoiceClick.current=true;}
+    setHoldingVoice(false);setVoiceDrag('hidden');clearPausedAudio();active.stop();
+  }
   async function toggleRecording(gesture?:{released:boolean}) {
     if(voiceBusy.current)return;
     const active=recorder.current;
     if(active&&(active.state==='recording'||active.state==='paused')){
+      if(active.state==='recording'&&elapsedVoice()>=RECORD_LIMIT_MS){stopAtVoiceLimit();return;}
       finishRequested.current=true;voiceBusy.current=true;setVoiceProcessing(true);
-      clearPausedAudio();active.stop();return;
+      closeVoiceClock();clearPausedAudio();active.stop();return;
     }
     if(active)return;
     if(!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder==='undefined'){
@@ -350,6 +389,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       const stream=await navigator.mediaDevices.getUserMedia({audio:true});
       if(!mounted.current||gesture?.released){stream.getTracks().forEach(t=>t.stop());voiceBusy.current=false;if(mounted.current)setVoiceProcessing(false);return;}
       audioStream.current=stream;recordingChunks.current=[];discardRecording.current=false;finishRequested.current=false;
+      recordedMs.current=0;recordingStarted.current=null;reachedLimit.current=false;setVoiceNotice('');
       const preferred=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus']
         .find(mime=>MediaRecorder.isTypeSupported(mime));
       const instance=new MediaRecorder(stream,preferred?{mimeType:preferred}:undefined);
@@ -357,6 +397,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       const mime=instance.mimeType.split(';')[0] || 'audio/webm';
       instance.ondataavailable=e=>{
         if(e.data.size&&!discardRecording.current)recordingChunks.current.push(e.data);
+        if(instance.state==='recording'&&elapsedVoice()>=RECORD_LIMIT_MS)stopAtVoiceLimit();
         if(instance.state==='paused'&&!discardRecording.current&&recordingChunks.current.length&&mounted.current){
           const url=URL.createObjectURL(new Blob(recordingChunks.current,{type:mime}));
           if(pausedAudioRef.current)URL.revokeObjectURL(pausedAudioRef.current);
@@ -366,7 +407,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       instance.onstop=async()=>{
         stream.getTracks().forEach(t=>t.stop());audioStream.current=null;recorder.current=null;
         if(!mounted.current)return;
-        clearPausedAudio();setRecording('idle');
+        closeVoiceClock();clearPausedAudio();setRecording('idle');
         const blob=new Blob(recordingChunks.current,{type:mime});recordingChunks.current=[];
         try{
           if(discardRecording.current)return;
@@ -374,13 +415,13 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
           if(blob.size>10*1024*1024){setError(pt?'O áudio deve ter até 10 MB.':'Audio must be up to 10 MB.');return;}
           const ext=mime.includes('mp4')?'m4a':mime.includes('ogg')?'ogg':'webm';
           const file=new File([blob],'gravacao-'+Date.now()+'.'+ext,{type:mime});
-          if(!finishRequested.current){stageFile(file);return;}
+          if(!finishRequested.current){stageFile(file);if(reachedLimit.current)setVoiceNotice(pt?'Limite de 5 minutos atingido. Confira o áudio antes de enviar.':'5-minute limit reached. Review the audio before sending.');return;}
           try{await onAttach(file,'');}
           catch{if(mounted.current){stageFile(file);setError(pt?'Não foi possível enviar o áudio. Tente novamente.':'Could not send audio. Retry.');}}
         }finally{voiceBusy.current=false;if(mounted.current)setVoiceProcessing(false);}
       };
       instance.onerror=()=>{finishRequested.current=false;setError(pt?'Erro ao gravar áudio.':'Audio recording failed.');};
-      instance.start(500);setRecordSeconds(0);setRecording('recording');setError('');
+      instance.start(500);recordingStarted.current=performance.now();setRecordSeconds(0);setRecording('recording');setError('');
       setAttachmentsOpen(false);setEmojiOpen(false);voiceBusy.current=false;setVoiceProcessing(false);
     }catch{
       audioStream.current?.getTracks().forEach(t=>t.stop());audioStream.current=null;recorder.current=null;
@@ -391,18 +432,19 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     if(voiceBusy.current)return;
     const instance=recorder.current;
     if(instance?.state==='recording'){
-      instance.pause();setRecording('paused');
+      if(elapsedVoice()>=RECORD_LIMIT_MS){stopAtVoiceLimit();return;}
+      instance.pause();closeVoiceClock();setRecordSeconds(Math.floor(recordedMs.current/1000));setRecording('paused');
       if(recordingChunks.current.length){
         clearPausedAudio();
         const url=URL.createObjectURL(new Blob(recordingChunks.current,{type:instance.mimeType.split(';')[0]||'audio/webm'}));
         pausedAudioRef.current=url;setPausedAudio(url);
       }
       instance.requestData();
-    }else if(instance?.state==='paused'){clearPausedAudio();instance.resume();setRecording('recording');}
+    }else if(instance?.state==='paused'){clearPausedAudio();instance.resume();recordingStarted.current=performance.now();setRecording('recording');}
   }
   function cancelRecording(){
     if(voiceBusy.current)return;
-    discardRecording.current=true;finishRequested.current=false;clearPausedAudio();
+    discardRecording.current=true;finishRequested.current=false;closeVoiceClock();clearPausedAudio();
     if(recorder.current&&recorder.current.state!=='inactive'){voiceBusy.current=true;setVoiceProcessing(true);recorder.current.stop();}
     audioStream.current?.getTracks().forEach(t=>t.stop());
     setRecording('idle');recordingChunks.current=[];
@@ -452,7 +494,19 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       setLocating(false);setError(pt?'Não foi possível obter sua localização. Verifique a permissão.':'Could not get your location. Check permissions.');
     },{enableHighAccuracy:false,timeout:12000,maximumAge:30000});
   }
-  function chosenFile(file?:File){if(file && !editing && !sendingPhotosRef.current){if(file.type.startsWith('video/'))void stageVideo(file);else stageFile(file);}}
+  async function chosenFile(file?:File){
+    if(!file||editing||sendingPhotosRef.current||voiceBusy.current)return;
+    if(file.type.startsWith('video/')){void stageVideo(file);return;}
+    if(file.type.startsWith('audio/')&&file.size&&file.size<=10*1024*1024){
+      voiceBusy.current=true;setVoiceProcessing(true);
+      try{
+        const duration=await readAudioDuration(file);
+        if(!mounted.current)return;
+        if(duration!==null&&duration>MAX_AUDIO_SECONDS){setError(pt?'O áudio deve ter no máximo 5 minutos.':'Audio must be no longer than 5 minutes.');return;}
+      }finally{voiceBusy.current=false;if(mounted.current)setVoiceProcessing(false);}
+    }
+    if(mounted.current)stageFile(file);
+  }
   
 
   useLayoutEffect(()=>{
@@ -513,6 +567,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
       </p>
     </div>}
     {videoNotice&&!optimizing&&<p role="status" className="w-full text-xs text-muted-foreground">{videoNotice}</p>}
+    {voiceNotice&&<p role="status" className="w-full text-xs text-muted-foreground">{voiceNotice}</p>}
     {pendingPhotos.length>0 && <div className="w-full min-w-0 border border-border bg-muted/60 p-2 text-xs" role="status">
       <p className="mb-2 font-semibold">{pt?pendingPhotos.length+' foto(s) selecionada(s)':pendingPhotos.length+' selected photo(s)'}</p>
       <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
@@ -552,7 +607,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
     {locating && <p className="w-full text-xs text-muted-foreground" role="status">{pt?'Obtendo localização…':'Getting location…'}</p>}
     {recording!=='idle' && <div className="flex w-full items-center gap-2 border border-destructive/40 bg-destructive/5 p-2 text-xs" role="status">
       <span className="size-2 animate-pulse rounded-full bg-destructive"/>
-      <span className="flex-1">{recording==='paused'?(pt?'Gravação pausada':'Recording paused'):(pt?'Gravando áudio':'Recording audio')} · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,'0')}</span>
+      <span className="flex-1">{recording==='paused'?(pt?'Gravação pausada':'Recording paused'):(pt?'Gravando áudio':'Recording audio')} · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,'0')} / 5:00</span>
       <button type="button" onClick={pauseRecording} disabled={voiceProcessing||holdingVoice} className="grid size-9 place-items-center hover:bg-accent" aria-label={recording==='paused'?(pt?'Retomar gravação':'Resume recording'):(pt?'Pausar gravação':'Pause recording')}>{recording==='paused'?<Play className="size-4"/>:<Pause className="size-4"/>}</button>
       <button type="button" onClick={cancelRecording} disabled={voiceProcessing||holdingVoice} className="grid size-9 place-items-center hover:bg-accent" aria-label={pt?'Descartar áudio':'Discard audio'}><X className="size-4"/></button>
     </div>}
@@ -601,7 +656,7 @@ export function LiveMessageComposer({ value, onChange, onSelectionChange, serial
           </div>
         </div>}
         <p className="px-2 pt-2 text-[11px] text-muted-foreground">
-          {pt ? 'Anexos até 10 MB; vídeos até 30 MB após compactação. Pela câmera: fotos JPEG até 24 MP/20 MB; vídeos até 1080p/60 MB/90 s.' : 'Attachments up to 10 MB; videos up to 30 MB after compression. Camera: JPEG photos up to 24 MP/20 MB; videos up to 1080p/60 MB/90 s.'}
+          {pt ? 'Anexos até 10 MB; áudios até 5 minutos; vídeos até 30 MB após compactação. Pela câmera: fotos JPEG até 24 MP/20 MB; vídeos até 1080p/60 MB/90 s.' : 'Attachments up to 10 MB; audio up to 5 minutes; videos up to 30 MB after compression. Camera: JPEG photos up to 24 MP/20 MB; videos up to 1080p/60 MB/90 s.'}
         </p>
       </div>}
     </div>
