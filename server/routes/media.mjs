@@ -1,6 +1,7 @@
 import express from "express";
 import {randomUUID} from "node:crypto";
 import {r2,mediaKey,mediaBytes} from "../r2.mjs";
+import {validateAudioDuration} from "../audio-duration.mjs";
 
 export function registerMedia(app,{pool,member,jsonError,publish,notifyUsers}){
 // Binary bodies are parsed only after authentication and room membership checks.
@@ -12,6 +13,10 @@ async function saveMedia(req, res, roomId, avatar) {
   const mime=(req.headers["content-type"]||"").split(";")[0];
   const allowed=new Set(["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime","audio/webm","audio/mp4","audio/ogg","audio/mpeg","audio/wav","audio/aac","audio/x-m4a","application/pdf","text/plain","application/zip","application/octet-stream","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation"]);
   if(!allowed.has(mime)|| (avatar && !["image/jpeg","image/png","image/webp","image/gif"].includes(mime)) || !Buffer.isBuffer(req.body)||!req.body.length || req.body.length>(avatar?1048576:isVideo(mime)?30*1048576:10*1048576))return jsonError(res,400,"INVALID_INPUT");
+  if(mime.startsWith("audio/")){
+    const error=await validateAudioDuration(req.body,mime);
+    if(error)return jsonError(res,error==="AUDIO_VALIDATION_UNAVAILABLE"?503:400,error);
+  }
   const name=String(req.query.name||"arquivo").replace(/[\\/\r\n\x00-\x1f]/g,"_").slice(0,180);
   const width=Number(req.query.width),height=Number(req.query.height);
   if((width||height)&&(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>32768||height>32768))return jsonError(res,400,"INVALID_INPUT");

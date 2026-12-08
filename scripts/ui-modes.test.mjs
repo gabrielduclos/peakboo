@@ -12,7 +12,9 @@ try{
  const root=createRoot(document.getElementById('root'));
  const oldMedia=Object.getOwnPropertyDescriptor(navigator,'mediaDevices');
  const oldRecorder=Object.getOwnPropertyDescriptor(globalThis,'MediaRecorder');
- const sent=[];let active=0;
+ const sent=[];let active=0;let fakeNow=0;
+ const originalNow=Object.getOwnPropertyDescriptor(performance,'now');
+ Object.defineProperty(performance,'now',{configurable:true,value:()=>fakeNow});
  class FakeRecorder{
   static isTypeSupported(){return true}
   state='inactive';mimeType='audio/mp4';
@@ -47,8 +49,16 @@ try{
   await fire('pointerdown',600,355,hitArea());await fire('pointerup');await fire('click',600,355,hitArea());assert.equal(active,1);
   assert.ok(document.querySelector('[aria-label="Pausar gravação"]'));assert.equal(trash(),null);assert.equal(sent.length,2);
   await act(async()=>document.querySelector('[aria-label="Descartar áudio"]').click());assert.equal(active,0);
+  // Reach the cap while the finger is still down. No automatic delivery.
+  await hold();fakeNow+=300000;
+  await act(async()=>new Promise(r=>setTimeout(r,250)));
+  assert.equal(active,0);assert.equal(sent.length,2);
+  assert.ok(document.body.textContent.includes('Limite de 5 minutos atingido'));
+  await act(async()=>document.querySelector('[aria-label="Enviar mensagem"]').click());
+  assert.equal(sent.length,3);
  }finally{
   await act(async()=>root.unmount());
+  if(originalNow)Object.defineProperty(performance,'now',originalNow);else delete performance.now;
   if(oldMedia)Object.defineProperty(navigator,'mediaDevices',oldMedia);else delete navigator.mediaDevices;
   if(oldRecorder)Object.defineProperty(globalThis,'MediaRecorder',oldRecorder);else delete globalThis.MediaRecorder;
  }
